@@ -6,11 +6,14 @@ name: CI
 #   - 全部项目的 lint / typecheck / test / build；web:generate-models（生成物漂移检查）
 #   - aiao-model-design：requirements-check / requirements-test / security-test / dev-test / security-check
 #   - aiao-model-design-web-e2e:e2e（含 web:build-agent-fixture）；aiao-model-design-api:test-worker
-#   - 本地开发栈冒烟（dev-stack job）：dev-ports、supabase-up/status/down、trigger-up/status/down、dev-config
+#   - 本地开发栈冒烟（dev-stack job）：dev-ports、supabase-up/status/down、trigger-up/status/down、dev-config。
+#     status 逐个检查容器：常驻服务 running、有健康检查的 healthy、一次性服务以 0 退出，且都没有重启过。
 #
 # 不在 CI 跑的目标与原因：
 #   - 常驻进程，只服务本机开发、不会自己结束，也不产出验证结论：
 #     aiao-model-design:dev / dev-agent，web:dev / serve / serve-static / watch-deps，api:dev / serve。
+#   - aiao-model-design-web:build-deps：@nx/vite 推断的空目标（nx:noop，只依赖 ^build）；web 唯一的项目依赖
+#     model-ops 没有 build 目标，跑了也不做任何事。
 #     它们依赖的准备步骤（dev-ports、dev-config 及两套 Docker 栈）由 dev-stack job 覆盖。
 #   - 跟随日志的常驻进程：aiao-model-design:dev-supabase / dev-trigger；一次性的 supabase-logs / trigger-logs
 #     只在 dev-stack 失败时用来输出排障信息。
@@ -100,7 +103,8 @@ jobs:
           if-no-files-found: error
 
   # 本地开发栈冒烟：凭据全部由脚本首次运行时生成，ubuntu runner 自带 Docker。
-  # 起两套栈 → 状态检查 → 在本机 Supabase 上种测试账号并写本地 Worker 配置（dev-config）→ 拆栈。
+  # 起两套栈 → 状态检查（任何容器不健康或重启过就失败）→ 在本机 Supabase 上种测试账号、查询本地 Trigger.dev 的
+  # Development key 并写本地 Worker 配置（dev-config，查询失败即失败）→ 拆栈。
   dev-stack:
     name: local dev stack smoke
     runs-on: ubuntu-latest
