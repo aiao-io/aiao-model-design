@@ -189,9 +189,9 @@ services:
       # The same volume works across upgrades from the previous Bitnami-based
       # setup: data-paths.xml keeps the on-disk layout compatible.
       - clickhouse:/var/lib/clickhouse
-      - ../clickhouse/data-paths.xml:/etc/clickhouse-server/config.d/data-paths.xml:ro
-      - ../clickhouse/override.xml:/etc/clickhouse-server/config.d/override.xml:ro
-      - ../clickhouse/users-override.xml:/etc/clickhouse-server/users.d/override.xml:ro
+      - ./clickhouse/data-paths.xml:/etc/clickhouse-server/config.d/data-paths.xml:ro
+      - ./clickhouse/override.xml:/etc/clickhouse-server/config.d/override.xml:ro
+      - ./clickhouse/users-override.xml:/etc/clickhouse-server/users.d/override.xml:ro
     networks:
       - webapp
     healthcheck:
@@ -225,7 +225,7 @@ services:
       - webapp
     volumes:
       # registry-user:very-secure-indeed
-      - ../registry/auth.htpasswd:/auth/htpasswd:ro
+      - ./registry/auth.htpasswd:/auth/htpasswd:ro
     environment:
       REGISTRY_AUTH: htpasswd
       REGISTRY_AUTH_HTPASSWD_REALM: Registry Realm

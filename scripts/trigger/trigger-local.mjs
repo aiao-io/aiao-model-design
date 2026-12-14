@@ -7,13 +7,12 @@ import os from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
-import { initializeEnvironment as initializeSupabaseEnvironment } from '../supabase/supabase-local.mjs';
 
 export const productRoot = resolve(import.meta.dirname, '../..');
 export const triggerRoot = resolve(productRoot, 'infra/trigger');
 export const files = {
   envFile: resolve(triggerRoot, '.env'),
-  composeFile: resolve(productRoot, 'infra/supabase/docker-compose.yml'),
+  composeFiles: [resolve(triggerRoot, 'webapp-compose.yml'), resolve(triggerRoot, 'worker-compose.yml')],
   registryAuthFile: resolve(triggerRoot, 'registry/auth.htpasswd')
 };
 
@@ -226,17 +225,13 @@ async function registryAuth(env) {
   await chmod(files.registryAuthFile, 0o600);
 }
 
+/** Trigger.dev 自托管栈的 compose 参数：独立的项目名，凭据经进程环境传入（见 `compose`），与 Supabase 栈互不依赖。 */
 export function composeArgs(args) {
   return [
     'compose',
     '--project-name',
     'aiao-model-design-trigger',
-    '--env-file',
-    resolve(productRoot, 'infra/supabase/.env'),
-    '--env-file',
-    resolve(productRoot, 'infra/supabase/ports.env'),
-    '-f',
-    files.composeFile,
+    ...files.composeFiles.flatMap(file => ['-f', file]),
     ...args
   ];
 }
@@ -290,7 +285,6 @@ async function waitForHealth() {
 }
 
 export async function up() {
-  await initializeSupabaseEnvironment();
   const state = await initializeEnvironment();
   await migrateLocalEndpoints();
   const env = await localEnvironment();

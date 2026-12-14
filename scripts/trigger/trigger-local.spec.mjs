@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { parseEnv } from 'node:util';
 import {
   composeArgs,
+  files,
   initializeEnvironment,
   localEnvironment,
   migrateLocalEndpoints,
@@ -131,18 +132,32 @@ test('本地 Trigger.dev 环境要求全部自托管凭据', async t => {
   await assert.rejects(localEnvironment(file), /CLICKHOUSE_PASSWORD/);
 });
 
-test('Compose 固定复用产品 infra 入口并隔离 Trigger 项目', () => {
-  assert.deepEqual(composeArgs(['ps']).slice(0, 9), [
+test('Compose 只用 Trigger.dev 自己的两份 compose 文件，不读 Supabase 的凭据与端口', () => {
+  assert.deepEqual(composeArgs(['ps']), [
     'compose',
     '--project-name',
     'aiao-model-design-trigger',
-    '--env-file',
-    expectPath('infra/supabase/.env'),
-    '--env-file',
-    expectPath('infra/supabase/ports.env'),
     '-f',
-    expectPath('infra/supabase/docker-compose.yml')
+    path.resolve(import.meta.dirname, '../../infra/trigger/webapp-compose.yml'),
+    '-f',
+    path.resolve(import.meta.dirname, '../../infra/trigger/worker-compose.yml'),
+    'ps'
   ]);
+});
+
+test('compose 里按相对路径挂载的宿主文件都在 infra/trigger 下（registry 认证文件由 up 生成）', async () => {
+  const project = path.resolve(import.meta.dirname, '../../infra/trigger');
+  const sources = [];
+  for (const name of ['webapp-compose.yml', 'worker-compose.yml']) {
+    const text = await readFile(path.join(project, name), 'utf8');
+    for (const [, source] of text.matchAll(/^\s+- (\.{1,2}\/[^:]+):/gm)) sources.push(path.resolve(project, source));
+  }
+  assert.ok(sources.length > 0);
+  for (const source of sources) {
+    if (source === files.registryAuthFile) continue;
+    await assert.doesNotReject(readFile(source), `挂载源不存在：${path.relative(project, source)}`);
+  }
+  assert.ok(sources.includes(files.registryAuthFile), 'registry 必须挂载 up 生成的认证文件');
 });
 
 test('解析本地 Development key 查询结果，不打印或改写密钥', () => {
@@ -151,7 +166,3 @@ test('解析本地 Development key 查询结果，不打印或改写密钥', () 
   ]);
   assert.deepEqual(parseDevelopmentCredentials(''), []);
 });
-
-function expectPath(suffix) {
-  return composeArgs([]).find(value => value.endsWith(suffix));
-}
