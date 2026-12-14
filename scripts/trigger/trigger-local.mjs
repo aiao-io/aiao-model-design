@@ -7,6 +7,7 @@ import os from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
+import { assertComposeHealthy } from '../dev/compose-health.mjs';
 
 export const productRoot = resolve(import.meta.dirname, '../..');
 export const triggerRoot = resolve(productRoot, 'infra/trigger');
@@ -17,6 +18,8 @@ export const files = {
 };
 
 const TRIGGER_PORT = 8030;
+/** 跑完即退出的初始化服务（写 s2 的 basin 配置）。 */
+const ONE_SHOT_SERVICES = ['s2-init'];
 const TRIGGER_SERVICES = [
   'postgres',
   'redis',
@@ -85,7 +88,6 @@ function generatedEnvironment() {
     DOCKER_REGISTRY_USERNAME: 'registry-user',
     DOCKER_REGISTRY_PASSWORD: registryPassword,
     DOCKER_REGISTRY_NAMESPACE: 'trigger',
-    TRIGGER_IMAGE_TAG: 'latest',
     APP_ORIGIN: `http://127.0.0.1:${TRIGGER_PORT}`,
     LOGIN_ORIGIN: `http://127.0.0.1:${TRIGGER_PORT}`,
     API_ORIGIN: `http://127.0.0.1:${TRIGGER_PORT}`,
@@ -292,7 +294,8 @@ export async function up() {
   console.log(
     state === 'created' ? '已生成本地 Trigger.dev 凭据：infra/trigger/.env' : '沿用已有的本地 Trigger.dev 凭据。'
   );
-  await compose(['up', '-d', ...TRIGGER_SERVICES]);
+  // --wait：等每个服务 running / healthy（s2-init 跑完退出）；supervisor 依赖 webapp 健康，首次拉镜像与迁移较慢。
+  await compose(['up', '-d', '--wait', '--wait-timeout', '600', ...TRIGGER_SERVICES]);
   await waitForHealth();
   console.log(`本地 Trigger.dev 已就绪：${env.API_ORIGIN} · 健康检查 ${env.API_ORIGIN}/healthcheck`);
 }
@@ -300,7 +303,15 @@ export async function up() {
 const ACTIONS = {
   up,
   down: () => compose(['down']),
-  status: () => compose(['ps']),
+  async status() {
+    const env = await localEnvironment();
+    await assertComposeHealthy(composeArgs([]), {
+      cwd: productRoot,
+      env: { ...process.env, ...env },
+      services: TRIGGER_SERVICES,
+      oneShot: ONE_SHOT_SERVICES
+    });
+  },
   logs: () => compose(['logs', '--tail', '80']),
   'logs-follow': () =>
     compose(['logs', '--tail', '80', '--follow']).catch(error => {

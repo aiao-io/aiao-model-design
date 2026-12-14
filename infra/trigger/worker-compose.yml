@@ -9,11 +9,16 @@ x-logging: &logging-config
 
 services:
   supervisor:
-    image: ghcr.io/triggerdotdev/supervisor:${TRIGGER_IMAGE_TAG:-latest}
+    image: ghcr.io/triggerdotdev/supervisor:v4.9.7@sha256:b2da544bf679a634227eada13a05717eb789dcf7cd54e84b917762af6b7a87ab
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
+    # 本仓库把 webapp 与 supervisor 放进同一个 Compose 项目：supervisor 启动时读 webapp 首次启动写出的
+    # worker token（TRIGGER_BOOTSTRAP_WORKER_TOKEN_PATH），先于 webapp 就绪启动会因读不到 token 退出并被反复重启。
     depends_on:
-      - docker-proxy
+      docker-proxy:
+        condition: service_healthy
+      webapp:
+        condition: service_healthy
     networks:
       - supervisor
       - docker-proxy
@@ -58,7 +63,7 @@ services:
       start_period: 10s
 
   docker-proxy:
-    image: tecnativa/docker-socket-proxy:${DOCKER_PROXY_IMAGE_TAG:-latest}
+    image: tecnativa/docker-socket-proxy:lts@sha256:411fc62cb99f22a1f50d65d8afee6d8c45de5924fa716d1897bcadb5b8bbe19f
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     volumes:

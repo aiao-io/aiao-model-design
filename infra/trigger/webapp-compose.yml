@@ -9,7 +9,7 @@ x-logging: &logging-config
 
 services:
   webapp:
-    image: ghcr.io/triggerdotdev/trigger.dev:${TRIGGER_IMAGE_TAG:-latest}
+    image: ghcr.io/triggerdotdev/trigger.dev:v4.9.7@sha256:c3c07daa5219a93eaaa5b9c2ca2caa5b266fa03bbdeb16da4eb09aa0486f2e90
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -111,7 +111,7 @@ services:
       INTERNAL_OTEL_TRACE_LOGGING_ENABLED: ${INTERNAL_OTEL_TRACE_LOGGING_ENABLED:-0}
 
   postgres:
-    image: postgres:${POSTGRES_IMAGE_TAG:-14}
+    image: postgres:14@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -135,7 +135,7 @@ services:
       start_period: 10s
 
   redis:
-    image: redis:${REDIS_IMAGE_TAG:-7}
+    image: redis:7@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -152,7 +152,7 @@ services:
       start_period: 10s
 
   electric:
-    image: electricsql/electric:${ELECTRIC_IMAGE_TAG:-1.2.4}
+    image: electricsql/electric:1.2.4@sha256:20da3d0b0e74926c5623392db67fd56698b9e374c4aeb6cb5cadeb8fea171c36
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     depends_on:
@@ -171,7 +171,7 @@ services:
       start_period: 10s
 
   clickhouse:
-    image: clickhouse/clickhouse-server:${CLICKHOUSE_IMAGE_TAG:-26.2}
+    image: clickhouse/clickhouse-server:26.2@sha256:c2f2605585899d5103a0447daadbc0005f362200d5f0fcca7f40db3ca0dd36dd
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -216,7 +216,7 @@ services:
       start_period: 10s
 
   registry:
-    image: registry:${REGISTRY_IMAGE_TAG:-2}
+    image: registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -238,7 +238,7 @@ services:
       start_period: 10s
 
   minio:
-    image: bitnamilegacy/minio:${MINIO_IMAGE_TAG:-latest}
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:6dabb4a2088c9a79908de3bc05f4586c23ad2182c8908e7e3acbf61c1467fb20
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -264,7 +264,7 @@ services:
   # basin always matches the basin the webapp targets. s2-lite is distroless (no
   # shell), so a tiny init container writes the spec into a shared volume first.
   s2-init:
-    image: busybox:${BUSYBOX_IMAGE_TAG:-1.37}
+    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
     restart: 'no'
     logging: *logging-config
     environment:
@@ -294,7 +294,7 @@ services:
   # Runs as root so it can write to the named volume; storage lives in SlateDB
   # under /data, and the basin is created on startup from the generated spec.
   s2:
-    image: ${S2_IMAGE:-ghcr.io/s2-streamstore/s2:latest@sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c}
+    image: ghcr.io/s2-streamstore/s2:latest@sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     depends_on:

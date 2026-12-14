@@ -71,7 +71,6 @@ test('首次初始化生成本地 Trigger.dev 私有凭据，再次初始化原�
       'S2_PUBLISH_IP',
       'S2_PUBLISH_PORT',
       'SESSION_SECRET',
-      'TRIGGER_IMAGE_TAG',
       'WEBAPP_PUBLISH_IP'
     ].sort()
   );
@@ -165,4 +164,56 @@ test('解析本地 Development key 查询结果，不打印或改写密钥', () 
     { secretKey: 'tr_dev_sk_0123456789abcdefghij', projectRef: 'proj_xjkrazglzqhfhhbwdllb' }
   ]);
   assert.deepEqual(parseDevelopmentCredentials(''), []);
+});
+
+/** 取两份 compose 文件里每个服务的 image 原文。 */
+async function serviceImages() {
+  const project = path.resolve(import.meta.dirname, '../../infra/trigger');
+  const images = {};
+  for (const name of ['webapp-compose.yml', 'worker-compose.yml']) {
+    const text = await readFile(path.join(project, name), 'utf8');
+    for (const [, service, image] of text.matchAll(/^ {2}([\w-]+):\n(?: {4}.*\n)*? {4}image: (.+)$/gm))
+      images[service] = image;
+  }
+  return images;
+}
+
+test('Trigger.dev 镜像与 trigger CLI 同版本，并钉 digest', async () => {
+  const agent = JSON.parse(await readFile(path.resolve(import.meta.dirname, '../../apps/agent/package.json'), 'utf8'));
+  const version = agent.devDependencies['trigger.dev'];
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  const images = await serviceImages();
+  assert.match(images.webapp, new RegExp(`^ghcr\\.io/triggerdotdev/trigger\\.dev:v${version}@sha256:[0-9a-f]{64}$`));
+  assert.match(images.supervisor, new RegExp(`^ghcr\\.io/triggerdotdev/supervisor:v${version}@sha256:[0-9a-f]{64}$`));
+});
+
+test('没有浮动的 latest 镜像：用 latest 标签的必须带 digest', async () => {
+  const images = await serviceImages();
+  assert.deepEqual(Object.keys(images).sort(), [
+    'clickhouse',
+    'docker-proxy',
+    'electric',
+    'minio',
+    'postgres',
+    'redis',
+    'registry',
+    's2',
+    's2-init',
+    'supervisor',
+    'webapp'
+  ]);
+  for (const [service, image] of Object.entries(images)) {
+    assert.doesNotMatch(image, /\$\{/, `${service} 的镜像不能再由本地 .env 改写：${image}`);
+    assert.doesNotMatch(image, /:latest$/, `${service} 用了浮动的 latest：${image}`);
+  }
+  for (const service of ['docker-proxy', 'minio', 's2']) assert.match(images[service], /@sha256:[0-9a-f]{64}$/);
+});
+
+test('supervisor 等 webapp 健康后才启动：它读的 worker token 由 webapp 首次启动时写出', async () => {
+  const text = await readFile(path.resolve(import.meta.dirname, '../../infra/trigger/worker-compose.yml'), 'utf8');
+  const supervisor = /^ {2}supervisor:\n((?: {4}.*\n|\n)*)/m.exec(text)[1];
+  assert.match(
+    supervisor,
+    / {4}depends_on:\n {6}docker-proxy:\n {8}condition: service_healthy\n {6}webapp:\n {8}condition: service_healthy\n/
+  );
 });
