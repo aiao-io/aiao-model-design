@@ -1,11 +1,24 @@
 name: CI
 
-# 覆盖面：本仓库所有能在 ubuntu runner 上跑的验证都在这里。
+# 覆盖面：本仓库所有能在 ubuntu runner 上得出验证结论的目标都在这里跑。
+#
+# 在 CI 跑的：
+#   - 全部项目的 lint / typecheck / test / build；web:generate-models（生成物漂移检查）
+#   - aiao-model-design：requirements-check / requirements-test / security-test / dev-test / security-check
+#   - aiao-model-design-web-e2e:e2e（含 web:build-agent-fixture）；aiao-model-design-api:test-worker
+#   - 本地开发栈冒烟（dev-stack job）：dev-ports、supabase-up/status/down、trigger-up/status/down、dev-config
+#
 # 不在 CI 跑的目标与原因：
-#   - aiao-model-design:dev / dev-* / supabase-* / trigger-*：本地开发栈（Docker 起 Supabase 与自托管 Trigger.dev），
-#     只服务本机联调，不产出验证结论。
+#   - 常驻进程，只服务本机开发、不会自己结束，也不产出验证结论：
+#     aiao-model-design:dev / dev-agent，web:dev / serve / serve-static / watch-deps，api:dev / serve。
+#     它们依赖的准备步骤（dev-ports、dev-config 及两套 Docker 栈）由 dev-stack job 覆盖。
+#   - 跟随日志的常驻进程：aiao-model-design:dev-supabase / dev-trigger；一次性的 supabase-logs / trigger-logs
+#     只在 dev-stack 失败时用来输出排障信息。
+#   - aiao-model-design-agent:dev：`trigger dev` 要连已创建项目的 Trigger.dev 实例并持有 Development key 与
+#     模型供应商密钥；项目与 key 要在 Trigger.dev 控制台里用魔法链接登录后手工创建（见 README），runner 上做不到。
 #   - aiao-model-design-api:deploy、aiao-model-design-agent:deploy：发布到 Cloudflare / Trigger.dev，需要生产凭据。
-#   - aiao-model-design-agent:dev：连真实 Trigger.dev 实例与模型供应商，需要密钥。
+#   - aiao-model-design:verify：本地一键聚合，内容与上面在 CI 分开跑的目标相同。
+#   - web-e2e 的 e2e-ci / e2e-ci--*：Nx 对同一批用例的按文件拆分，CI 直接跑 e2e。
 
 on:
   push:
@@ -40,6 +53,16 @@ jobs:
           save-metadata-cache: 'true'
       - name: Format
         run: pnpm nx format:check --all
+      # 实体改了却没重新生成，或生成器 / 格式化结果变了，都会在这里留下工作区差异
+      - name: Generated models drift check
+        run: |
+          pnpm nx run aiao-model-design-web:generate-models --output-style=static
+          git diff --exit-code
+          untracked=$(git status --porcelain --untracked-files=all)
+          if [ -n "$untracked" ]; then
+            echo "$untracked"
+            exit 1
+          fi
       # 需求结构门禁、脚本单测（本地开发栈脚本与密钥扫描规则），都是纯 Node，不起服务
       - name: Requirements and script gates
         run: >-
@@ -74,4 +97,41 @@ jobs:
         with:
           name: playwright-report
           path: apps/web-e2e/test-output/playwright/
-          if-no-files-found: warn
+          if-no-files-found: error
+
+  # 本地开发栈冒烟：凭据全部由脚本首次运行时生成，ubuntu runner 自带 Docker。
+  # 起两套栈 → 状态检查 → 在本机 Supabase 上种测试账号并写本地 Worker 配置（dev-config）→ 拆栈。
+  dev-stack:
+    name: local dev stack smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-workspace
+        with:
+          free-disk: 'true'
+      - name: Fixed dev ports are free
+        run: pnpm nx run aiao-model-design:dev-ports --output-style=static
+      - name: Supabase up
+        run: pnpm nx run aiao-model-design:supabase-up --output-style=static
+      - name: Supabase status
+        run: pnpm nx run aiao-model-design:supabase-status --output-style=static
+      - name: Trigger.dev up
+        run: pnpm nx run aiao-model-design:trigger-up --output-style=static
+      - name: Trigger.dev status
+        run: pnpm nx run aiao-model-design:trigger-status --output-style=static
+      # 依赖的 dev-ports / supabase-up / trigger-up 上面已分步跑过
+      - name: Seed accounts and write local dev config
+        run: pnpm nx run aiao-model-design:dev-config --excludeTaskDependencies --output-style=static
+      - name: Supabase logs
+        if: failure()
+        run: pnpm nx run aiao-model-design:supabase-logs --output-style=static
+      - name: Trigger.dev logs
+        if: failure()
+        run: pnpm nx run aiao-model-design:trigger-logs --output-style=static
+      - name: Trigger.dev down
+        if: always()
+        run: pnpm nx run aiao-model-design:trigger-down --output-style=static
+      - name: Supabase down
+        if: always()
+        run: pnpm nx run aiao-model-design:supabase-down --output-style=static
