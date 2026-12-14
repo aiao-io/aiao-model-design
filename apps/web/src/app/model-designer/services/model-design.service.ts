@@ -135,7 +135,7 @@ export class ModelDesignService {
   readonly designsReady = this.#designsQuery.hasValue;
 
   /**
-   * 活查询失败时的消息（[缺陷台账 #21](../../../../requirements/known-defects.md)）。
+   * 活查询失败时的消息。
    *
    * 活查询 error 之后订阅即终止，列表会**永远**停在最后一帧——数据在库里、
    * 界面停在旧数量、只有刷新能恢复。这个信号存在的意义就是让那一刻不再是静默的。

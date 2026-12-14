@@ -56,7 +56,7 @@ pnpm nx run aiao-model-design:requirements-test
 pnpm nx run aiao-model-design:requirements-check
 ```
 
-脚本入口为 [check-requirements.mjs](../scripts/check-requirements.mjs)。它只绑定应用前缀 `MODEL`，校验逻辑与 Admin 应用共用 [app-requirements.mjs](../scripts/audit/app-requirements.mjs)：故事字段、ID 与文件名、AC、依赖环与关闭条件、平台引用、派生视图和本地链接。应用 `test` 目标把这两道门禁作为前置任务，随 affected 测试进入常规验证。
+脚本入口为 [check-requirements.mjs](../scripts/check-requirements.mjs)，只绑定应用前缀 `MODEL`；校验逻辑在 [app-requirements.mjs](../scripts/audit/app-requirements.mjs)：故事字段、ID 与文件名、AC、依赖环与关闭条件、平台引用、派生视图和本地链接。平台引用 `capabilities: [rxdb:US-XXX]` 对照 [rxdb 平台故事镜像索引](external/README.md) 校验。两道门禁是根项目 `aiao-model-design` 的 Nx 目标，CI 的 main job 每次都跑（`.github/workflows/ci.yml` 的「Requirements and script gates」），本地 `pnpm nx run aiao-model-design:verify` 也包含它们；它们不是各应用 `test` 目标的前置任务。
 
 ## 模板位置
 

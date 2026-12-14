@@ -71,7 +71,7 @@ export class DesignerStateService {
   readonly lastError = signal<string | null>(null);
 
   /**
-   * 任一活查询失败时的消息（[缺陷台账 #21](../../../../requirements/known-defects.md)）。
+   * 任一活查询失败时的消息。
    *
    * `useFindAll` 的错误回调是 `error: setFailure`——按 RxJS 语义**订阅就此终止**。
    * 于是列表永远停在最后一帧：数据在库里、界面停在旧数量、只有刷新能恢复。

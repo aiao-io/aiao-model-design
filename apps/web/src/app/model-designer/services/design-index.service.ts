@@ -22,7 +22,7 @@ export class DesignIndexService {
   readonly #allIndexes = this.#indexesQuery.value;
   readonly #indexesCache = new Map<string, Signal<DesignIndex[]>>();
 
-  /** 活查询失败时的消息（缺陷台账 #21） */
+  /** 活查询失败时的消息 */
   readonly queryError = firstQueryError([this.#indexesQuery]);
 
   /** 获取指定实体的索引列表（按 sortOrder 排序，结果缓存） */
