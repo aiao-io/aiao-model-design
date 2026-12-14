@@ -58,5 +58,5 @@ story YAML 是状态真相源，`dependsOn` 只表示应用内的硬依赖，`ca
 
 ## References
 
-- [应用级需求管理办法](https://github.com/aiao-io/rxdb/blob/main/requirements/app-template/README.md)
+- [应用级需求管理办法](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/app-template/README.md)
 - [MODEL-EPIC-001](../../epics/MODEL-EPIC-001.md)

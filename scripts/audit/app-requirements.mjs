@@ -190,15 +190,10 @@ function checkDependencies(stories, ids, errors) {
   for (const id of byId.keys()) visit(id);
 }
 
-async function checkCapabilities(stories, workspaceRoot, errors) {
+async function checkCapabilities(stories, platformIndex, errors) {
   const references = stories.flatMap(story => story.capabilities.map(id => ({ story, id })));
   if (!references.length) return;
-  const files = await markdownFiles(path.join(workspaceRoot, 'requirements/stories'));
-  const known = new Set();
-  for (const file of files) {
-    const id = parseFrontmatter(await readFile(file, 'utf8'))?.id;
-    if (id) known.add(id);
-  }
+  const known = new Set(JSON.parse(await readFile(platformIndex, 'utf8')).map(entry => entry.id));
   for (const { story, id } of references) {
     if (!/^rxdb:US-\d+$/.test(id) || !known.has(id.slice(5)))
       errors.push(`${story.rel}: capabilities ${id} 必须引用存在的 rxdb:US-XXX 平台故事`);
@@ -304,9 +299,9 @@ async function checkLinks(documents, errors) {
  *
  * @param options.appRoot 应用目录（含 `requirements/`）
  * @param options.prefix 应用短前缀，故事为 `<prefix>-US-XXX`、史诗为 `<prefix>-EPIC-XXX`
- * @param options.workspaceRoot 仓库根目录，用于解析 `capabilities` 引用的平台故事
+ * @param options.platformIndex rxdb 平台故事镜像索引（JSON 数组，每项含 `id`），用于解析 `capabilities` 引用
  */
-export async function checkAppRequirements({ appRoot, prefix, workspaceRoot = path.resolve(appRoot, '../..') }) {
+export async function checkAppRequirements({ appRoot, prefix, platformIndex }) {
   const ids = idPatterns(prefix);
   const errors = [];
   const requirementsRoot = path.join(appRoot, 'requirements');
@@ -321,7 +316,7 @@ export async function checkAppRequirements({ appRoot, prefix, workspaceRoot = pa
   errors.push(...checkFrontmatter(stories, new Set(epics.map(epic => epic.fm.id))));
   for (const story of stories) checkStory(story, errors);
   checkDependencies(stories, ids, errors);
-  await checkCapabilities(stories, workspaceRoot, errors);
+  await checkCapabilities(stories, platformIndex, errors);
   for (const epic of epics) checkEpic(epic, stories, ids, errors);
   const counts = countStatuses(stories);
   const documentText = name => {
