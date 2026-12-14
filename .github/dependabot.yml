@@ -4,7 +4,8 @@
 # SHA 不会像 tag 那样自己前进，上游的安全修复只能靠 Dependabot 升级：它认得
 # `uses: owner/repo@<sha> # vX` 这种写法，会把 SHA 和尾注一起改。删掉这个文件，钉死的 SHA 就永远停在旧版本。
 #
-# 镜像同理：infra/trigger 与 infra/supabase 的 compose 文件全部钉「版本号 tag@digest」，靠下面的 docker-compose 条目升级。
+# 镜像同理：infra/trigger 与 infra/supabase 的 compose 文件全部钉 tag@digest（tag 用完整版本号，只有 docker-socket-proxy
+# 用上游唯一维护的滚动 tag 3.4），靠下面的 docker-compose 条目升级；跟随 trigger.dev 版本的几个镜像除外，见该条目。
 #
 # 没有配 labels：本仓库没有 dependencies / github-actions 标签，Dependabot 遇到不存在的标签会在 PR 上报错。
 
@@ -78,27 +79,23 @@ updates:
       time: '05:00'
     # 依赖名不带 registry 主机：ghcr.io/triggerdotdev/trigger.dev 在 Dependabot 里叫 triggerdotdev/trigger.dev。
     ignore:
-      # webapp / supervisor 跟随 npm 的 trigger.dev CLI 版本，随上面的 trigger 组一起手工升级（tag 与 digest 一起改）。
+      # 跟随 trigger.dev 版本、随上面 npm 的 trigger 组一起手工升级（trigger-local.spec 校验与上游该版本一致）：
+      # webapp / supervisor 与 CLI 同版本；s2 的 digest 与 ClickHouse 的版本线取上游该版本 compose 里钉的值，
+      # s2 仍是 0.x，小版本里也常有存储格式等不兼容变更，semver 规则拦不住。
       - dependency-name: triggerdotdev/trigger.dev
       - dependency-name: triggerdotdev/supervisor
-      # 有状态镜像的大版本要手工迁移数据卷（例如 postgres 换大版本要 pg_upgrade；postgres 18+ 镜像还改了数据目录、
-      # 发现旧的 /var/lib/postgresql/data 挂载点会拒绝启动），不让 Dependabot 提。
-      - dependency-name: postgres
-        update-types: ['version-update:semver-major']
-      - dependency-name: supabase/postgres
-        update-types: ['version-update:semver-major']
-      - dependency-name: redis
-        update-types: ['version-update:semver-major']
-      - dependency-name: clickhouse/clickhouse-server
-        update-types: ['version-update:semver-major']
-      - dependency-name: bitnamilegacy/minio
-        update-types: ['version-update:semver-major']
       - dependency-name: s2-streamstore/s2
+      - dependency-name: clickhouse/clickhouse-server
+      # 大版本一律手工升级：有状态镜像（postgres、supabase/postgres、redis、minio）要迁移数据卷，
+      # 例如 postgres 18+ 镜像改了数据目录、发现旧的 /var/lib/postgresql/data 挂载点会拒绝启动；
+      # 其余镜像的大版本也常改配置格式（如 registry 3）。
+      - dependency-name: '*'
         update-types: ['version-update:semver-major']
-    # 与 npm 条目一致：minor / patch 合成一个 PR，其余镜像的大版本单独开 PR。
+    # 不加 update-types：Dependabot 的分组只按「主 / 次 / 补丁」三段比较，同 tag 换 digest 的例行刷新
+    # （例如 docker-socket-proxy:3.4 每周重建）和第四段版本号升级都不算其中任何一种，加了就会被挤出分组、各开一个 PR。
+    # 大版本已在上面 ignore，所以这里放行的只有 minor / patch / 第四段 / digest 刷新，合成一个 PR。
     groups:
       images:
         patterns: ['*']
-        update-types: ['minor', 'patch']
     commit-message:
       prefix: 'chore(deps)'
