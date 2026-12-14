@@ -24,8 +24,8 @@ capabilities: []
 ### In Scope
 
 - 按根 app-template 建立完整的应用需求目录、模板、编号段、初始故事与决策。
-- 把 Admin 应用的结构门禁抽成按前缀参数化的共享脚本，两个应用各自绑定前缀，Admin 的行为不变。
-- 本应用的 Nx 门禁目标与夹具测试，接入应用 `test` 目标。
+- 把 Admin 应用的结构门禁抽成按前缀参数化的共享脚本，两个应用各自绑定前缀，Admin 的行为不变（拆仓前在 aiao-io/rxdb 完成；拆仓后本仓库独立维护这份脚本）。
+- 本应用的 Nx 门禁目标与夹具测试：根项目 `aiao-model-design` 的 `requirements-check` / `requirements-test`，由 CI 的 main job 与 `verify` 运行。
 - 从应用 README 和根需求入口导航到本目录。
 
 ### Out of Scope
@@ -53,7 +53,7 @@ story YAML 是状态真相源，`dependsOn` 只表示应用内的硬依赖，`ca
 - `requirements/` — 当前范围、故事、决策、派生视图与模板。
 - `scripts/audit/app-requirements.mjs` — 按前缀参数化的应用需求门禁。
 - `scripts/check-requirements.mjs` / `check-requirements.spec.mjs` — 本应用门禁入口与夹具测试。
-- `apps/rxdb-admin-template-react/scripts/check-requirements.mjs` — Admin 门禁改为绑定 `ADMIN` 前缀的包装。
+- [rxdb-admin-template/scripts/check-requirements.mjs](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/rxdb-admin-template/scripts/check-requirements.mjs) — Admin 门禁改为绑定 `ADMIN` 前缀的包装（在 aiao-io/rxdb，拆仓时的固定提交）。
 - `project.json` — `requirements-check` / `requirements-test` 目标。
 
 ## References

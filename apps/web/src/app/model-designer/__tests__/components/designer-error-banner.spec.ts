@@ -157,7 +157,7 @@ describe('DesignerComponent 错误横幅', () => {
  * 这是登录页 `$errorMessage`（set 了但模板零引用）、`lastError`（写 7 处读 0 处）
  * 之后**同一形状的第三次**：错误被算出来了，没人读。
  */
-describe('DesignerComponent 活查询失败横幅（#21）', () => {
+describe('DesignerComponent 活查询失败横幅', () => {
   beforeEach(() => queryErrors.clear());
 
   it('活查询正常时不渲染横幅', () => {

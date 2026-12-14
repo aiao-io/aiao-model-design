@@ -99,7 +99,7 @@ export class DesignerStateService {
    * 横幅是否可关闭。
    *
    * 活查询失败**不可关闭**——订阅已经终止，关掉横幅只会把一个永久故障藏起来，
-   * 而用户看到的仍是一个不再更新的列表。这正是 #21 之所以难查的原因。
+   * 而用户看到的仍是一个不再更新的列表。这正是活查询失败难以察觉的原因。
    */
   readonly bannerDismissible = computed(() => this.queryError() === null);
 
