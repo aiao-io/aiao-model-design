@@ -18,18 +18,13 @@ gitShallowHosts:
   - github.com
   - gitlab.com
   - bitbucket.org
-# 只保留在本仓库锁文件里有匹配包的覆盖（rxdb 单仓的安全下限与版本统一，拆分时带来）。
+# 只保留在本仓库锁文件里有匹配包、且不与直接依赖重复的覆盖（多为 rxdb 单仓带来的传递依赖安全下限）。
+# 直接依赖不要再在这里钉精确版本：overrides 优先于 package.json，Dependabot 只改 package.json，钉了升级就不生效。
 overrides:
   '@babel/core@7': ^7.29.7
-  '@angular/cdk': 22.3.3
-  '@angular/common': 22.3.3
-  '@angular/core': 22.3.3
-  '@angular/forms': 22.3.3
-  '@angular/platform-browser': 22.3.3
   '@codemirror/language': ^6.13.1
   '@codemirror/state': ^6.7.6
   '@codemirror/view': 6.44.3
-  '@lucide/angular': 1.91.0
   '@prisma/config@6>deepmerge-ts': ^8.0.0
   trigger.dev>zod: ^4.6.7
   '@visactor/vtable>lodash': ^4.18.1
@@ -46,17 +41,14 @@ overrides:
   'roughjs@4.6.6>points-on-curve': 1.0.1
   proxy-addr@2: ^2.0.8
   qs: ^6.16.0
-  react: ^19.3.0
-  react-dom: ^19.3.0
   sass-embedded: 1.104.1
   sharp: ^0.35.6
   smol-toml: ^1.9.0
   source-map-js@1: ^1.2.2
+  # 整个依赖图统一用打了补丁的 6.0.3（patchedDependencies）；升级要同时重做补丁，Dependabot 已忽略它。
   typescript: 6.0.3
   undici@7: ^7.29.1
-  vitest: 4.1.11
   vitest>@opentelemetry/api: '-'
-  vue: ^3.5.47
   yaml@1: ^1.10.3
 patchedDependencies:
   typescript@6.0.3: patches/typescript@6.0.3.patch
