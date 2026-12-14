@@ -246,3 +246,20 @@ test('webapp 等 postgres / redis / clickhouse 健康后才启动：它一启动
 test('生成 registry 认证文件用的 httpd 镜像钉 tag@digest', () => {
   assert.match(HTPASSWD_IMAGE, /^httpd:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
 });
+
+/** 取 compose 文件里某个服务的整段定义。 */
+async function serviceBlock(file, service) {
+  const text = await readFile(path.resolve(import.meta.dirname, '../../infra/trigger', file), 'utf8');
+  return new RegExp(`^ {2}${service}:\\n((?: {4}.*\\n|\\n)*)`, 'm').exec(text)[1];
+}
+
+test('electric 连的 main 库在 postgres 初始化时就建好，electric 等 postgres 健康后才启动', async () => {
+  const postgres = await serviceBlock('webapp-compose.yml', 'postgres');
+  // main 原本由 webapp 的迁移创建；electric 抢在迁移之前连上就会因 3D000 database "main" does not exist 退出并被重启
+  assert.match(postgres, /^ {6}POSTGRES_DB: main$/m);
+  // 走 TCP：初始化阶段的临时实例只听 unix socket，健康检查只会在正式实例起来后通过
+  assert.match(postgres, /test: \['CMD', 'pg_isready', '-U', 'postgres', '-d', 'main', '-h', '127\.0\.0\.1'\]/);
+  const electric = await serviceBlock('webapp-compose.yml', 'electric');
+  assert.match(electric, / {4}depends_on:\n {6}postgres:\n {8}condition: service_healthy\n/);
+  assert.match(electric, /@postgres:5432\/main\?/);
+});

@@ -132,9 +132,12 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD - run pnpm nx run aiao-model-design:trigger-up}
-      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      # webapp 与 electric 都连 main 库。上游让 webapp 的迁移去建它，electric 若先连上就会因库不存在退出并被重启；
+      # 这里在初始化时就建好。
+      POSTGRES_DB: main
     healthcheck:
-      test: ['CMD', 'pg_isready', '-U', 'postgres']
+      # 走 TCP：初始化阶段的临时实例只听 unix socket，这样健康检查只在正式实例起来（main 已建好）后才通过
+      test: ['CMD', 'pg_isready', '-U', 'postgres', '-d', 'main', '-h', '127.0.0.1']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -162,7 +165,8 @@ services:
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     networks:
       - webapp
     environment:
