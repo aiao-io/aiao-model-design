@@ -63,7 +63,9 @@ services:
       start_period: 10s
 
   docker-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    # Tecnativa 从 v0.6.0 起只维护 lts / latest / 3.4（每周重建，版本号 tag 已弃用不再更新）。钉 3.4 线的 digest，
+    # 每周重建后的新 digest 由 Dependabot 的 docker-compose 条目提 PR。
+    image: tecnativa/docker-socket-proxy:3.4@sha256:0467aabfeed03217eda01a041ac7b207d764370658c6f3e1d48a08cbe2d8204d
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     volumes:

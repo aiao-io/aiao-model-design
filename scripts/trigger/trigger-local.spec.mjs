@@ -188,10 +188,36 @@ test('Trigger.dev 镜像与 trigger CLI 同版本，并钉 digest', async () => 
   assert.match(images.supervisor, new RegExp(`^ghcr\\.io/triggerdotdev/supervisor:v${version}@sha256:[0-9a-f]{64}$`));
 });
 
-/** 具体版本号形式的 tag（可带 v 前缀和发行后缀），拒绝 latest、lts、stable、edge 这类浮动通道名。 */
-const VERSION_TAG = /^v?\d+(?:\.\d+)*(?:-[\w.-]+)?$/;
+/**
+ * 完整版本号形式的 tag：至少三段数字（可带 v 前缀、第四段与发行后缀）。
+ * 拒绝 latest / lts 这类通道名，也拒绝 14、7、26.2 这种会随补丁版本移动的别名，以及 14-latest 这类带后缀的别名。
+ */
+const FULL_VERSION_TAG = /^v?\d+\.\d+\.\d+(?:\.\d+)?(?:-[\w.-]+)?$/;
 
-test('全部镜像都是字面量 tag@digest，tag 是具体版本号而不是浮动通道', async () => {
+/** 版本号不是三段式的镜像：按它自己的最细版本号校验。 */
+const VERSION_TAG_OVERRIDES = {
+  // PostgreSQL 10 起完整版本号只有「大版本.小版本」两段（14.25），没有第三段。
+  postgres: /^\d+\.\d+$/
+};
+
+/** 上游只发布滚动 tag 的镜像：靠 digest 固定，tag 只说明跟的是哪条线。 */
+const ROLLING_TAG_ALLOWED = {
+  // Tecnativa 从 v0.6.0 起只维护 lts / latest / 3.4 三个 tag，每周重建，版本号 tag 已弃用不再更新。
+  'docker-proxy': 'tecnativa/docker-socket-proxy:3.4'
+};
+
+/**
+ * trigger.dev 上游 hosting/docker/webapp/docker-compose.yml 在各版本里钉的 s2 digest 与 ClickHouse 版本线。
+ * s2 与 ClickHouse 的存储格式跟着 webapp 走，必须随 trigger 组一起手工升级（Dependabot 已忽略它们）。
+ */
+const UPSTREAM_BY_TRIGGER_VERSION = {
+  '4.9.7': {
+    s2: 'sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c',
+    clickhouse: '26.2'
+  }
+};
+
+test('全部镜像都是字面量 tag@digest，tag 是完整版本号（滚动 tag 只限白名单）', async () => {
   const images = await serviceImages();
   assert.deepEqual(Object.keys(images).sort(), [
     'clickhouse',
@@ -208,9 +234,15 @@ test('全部镜像都是字面量 tag@digest，tag 是具体版本号而不是�
   ]);
   for (const [service, image] of Object.entries(images)) {
     assert.doesNotMatch(image, /\$\{/, `${service} 的镜像不能再由本地 .env 改写：${image}`);
-    const [, tag] = /^[^\s@]+:([^\s@:]+)@sha256:[0-9a-f]{64}$/.exec(image) ?? [];
+    const [, repository, tag] = /^([^\s@]+):([^\s@:]+)@sha256:[0-9a-f]{64}$/.exec(image) ?? [];
     assert.ok(tag, `${service} 必须钉成 tag@digest：${image}`);
-    assert.match(tag, VERSION_TAG, `${service} 的 tag 不是具体版本号：${image}`);
+    if (ROLLING_TAG_ALLOWED[service]) assert.equal(`${repository}:${tag}`, ROLLING_TAG_ALLOWED[service]);
+    else
+      assert.match(
+        tag,
+        VERSION_TAG_OVERRIDES[service] ?? FULL_VERSION_TAG,
+        `${service} 的 tag 不是完整版本号：${image}`
+      );
   }
 });
 
@@ -270,4 +302,16 @@ test('electric 连的 main 库在 postgres 初始化时就建好，electric 等 
   const electric = await serviceBlock('webapp-compose.yml', 'electric');
   assert.match(electric, / {4}depends_on:\n {6}postgres:\n {8}condition: service_healthy\n/);
   assert.match(electric, /@postgres:5432\/main\?/);
+});
+
+test('s2 与 ClickHouse 跟随 trigger CLI 版本：与上游该版本 compose 钉的一致', async () => {
+  const agent = JSON.parse(await readFile(path.resolve(import.meta.dirname, '../../apps/agent/package.json'), 'utf8'));
+  const upstream = UPSTREAM_BY_TRIGGER_VERSION[agent.devDependencies['trigger.dev']];
+  assert.ok(
+    upstream,
+    '升级 trigger.dev 时要把上游该版本的 s2 digest 与 ClickHouse 版本线补进 UPSTREAM_BY_TRIGGER_VERSION'
+  );
+  const images = await serviceImages();
+  assert.ok(images.s2.endsWith(`@${upstream.s2}`), images.s2);
+  assert.ok(images.clickhouse.startsWith(`clickhouse/clickhouse-server:${upstream.clickhouse}.`), images.clickhouse);
 });

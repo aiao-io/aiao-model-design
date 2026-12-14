@@ -117,7 +117,7 @@ services:
       INTERNAL_OTEL_TRACE_LOGGING_ENABLED: ${INTERNAL_OTEL_TRACE_LOGGING_ENABLED:-0}
 
   postgres:
-    image: postgres:14@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059
+    image: postgres:14.25@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -130,7 +130,8 @@ services:
       - -c
       - wal_level=logical
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      # 角色固定为 postgres：DATABASE_URL 与健康检查都直接用它。
+      POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD - run pnpm nx run aiao-model-design:trigger-up}
       # webapp 与 electric 都连 main 库。上游让 webapp 的迁移去建它，electric 若先连上就会因库不存在退出并被重启；
       # 这里在初始化时就建好。
@@ -145,7 +146,7 @@ services:
       start_period: 10s
 
   redis:
-    image: redis:7@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+    image: redis:7.4.12@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -182,7 +183,8 @@ services:
       start_period: 10s
 
   clickhouse:
-    image: clickhouse/clickhouse-server:26.2@sha256:c2f2605585899d5103a0447daadbc0005f362200d5f0fcca7f40db3ca0dd36dd
+    # 版本线跟随 trigger.dev 上游该版本的 compose（v4.9.7 为 26.2），随 trigger 组一起手工升级。
+    image: clickhouse/clickhouse-server:26.2.19.43@sha256:c2f2605585899d5103a0447daadbc0005f362200d5f0fcca7f40db3ca0dd36dd
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -227,7 +229,7 @@ services:
       start_period: 10s
 
   registry:
-    image: registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+    image: registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -275,7 +277,7 @@ services:
   # basin always matches the basin the webapp targets. s2-lite is distroless (no
   # shell), so a tiny init container writes the spec into a shared volume first.
   s2-init:
-    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
     restart: 'no'
     logging: *logging-config
     environment:
@@ -305,6 +307,7 @@ services:
   # Runs as root so it can write to the named volume; storage lives in SlateDB
   # under /data, and the basin is created on startup from the generated spec.
   s2:
+    # digest 与 trigger.dev 上游该版本的 compose 一致（v4.9.7 钉 0.33.0），0.x 的小版本也常带存储格式变更，随 trigger 组一起手工升级。
     image: ghcr.io/s2-streamstore/s2:0.33.0@sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config

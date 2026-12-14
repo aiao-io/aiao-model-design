@@ -153,13 +153,13 @@ test('Supabase 栈的 compose 只含 db / auth / kong，不引入 Trigger.dev：
   );
 });
 
-test('Supabase 栈的镜像都是字面量 tag@digest，tag 是具体版本号', async () => {
+test('Supabase 栈的镜像都是字面量 tag@digest，tag 是完整版本号', async () => {
   const compose = await readFile(path.resolve(import.meta.dirname, '../../infra/supabase/docker-compose.yml'), 'utf8');
   const images = [...compose.matchAll(/^ {4}image: (.+)$/gm)].map(match => match[1]);
   assert.equal(images.length, 3);
   for (const image of images) {
     const [, tag] = /^[^\s@$]+:([^\s@:]+)@sha256:[0-9a-f]{64}$/.exec(image) ?? [];
     assert.ok(tag, `必须钉成 tag@digest：${image}`);
-    assert.match(tag, /^v?\d+(?:\.\d+)*(?:-[\w.-]+)?$/, `tag 不是具体版本号：${image}`);
+    assert.match(tag, /^v?\d+\.\d+\.\d+(?:\.\d+)?(?:-[\w.-]+)?$/, `tag 不是完整版本号：${image}`);
   }
 });
