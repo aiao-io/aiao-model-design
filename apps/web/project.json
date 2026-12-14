@@ -205,8 +205,15 @@
     "generate-models": {
       "executor": "nx:run-commands",
       "dependsOn": [],
+      "metadata": {
+        "description": "从 apps/web/entities 生成模型；生成后交给 Prettier，产物与入库版本逐字节一致（CI 做漂移检查）"
+      },
       "options": {
-        "command": "pnpm exec rxdb-client-generator apps/web/rxdb-models.config.ts"
+        "commands": [
+          "pnpm exec rxdb-client-generator apps/web/rxdb-models.config.ts",
+          "pnpm exec prettier --write --log-level warn apps/web/src/app/model-designer/models"
+        ],
+        "parallel": false
       }
     }
   }
