@@ -4,7 +4,7 @@
 # SHA 不会像 tag 那样自己前进，上游的安全修复只能靠 Dependabot 升级：它认得
 # `uses: owner/repo@<sha> # vX` 这种写法，会把 SHA 和尾注一起改。删掉这个文件，钉死的 SHA 就永远停在旧版本。
 #
-# 镜像同理：infra/ 下的 compose 文件全部钉 tag@digest，靠下面的 docker-compose 条目升级。
+# 镜像同理：infra/trigger 与 infra/supabase 的 compose 文件全部钉「版本号 tag@digest」，靠下面的 docker-compose 条目升级。
 #
 # 没有配 labels：本仓库没有 dependencies / github-actions 标签，Dependabot 遇到不存在的标签会在 PR 上报错。
 
@@ -49,7 +49,7 @@ updates:
       # @aiao/* 由 aiao-io/rxdb 同批发版，彼此是精确版本的 peer，必须一起升。
       aiao:
         patterns: ['@aiao/*']
-      # Angular 各包版本必须对齐（另见 pnpm-workspace.yaml 的 overrides）。
+      # Angular 各包版本必须对齐：package.json 里都是精确版本，靠这个分组一起升。
       angular:
         patterns: ['@angular/*', '@angular-devkit/*', '@schematics/angular', 'angular-eslint']
       # trigger.dev CLI / SDK 与 infra/trigger 的 webapp / supervisor 镜像必须同版本（scripts/trigger/trigger-local.spec.mjs
@@ -76,12 +76,29 @@ updates:
       interval: weekly
       day: monday
       time: '05:00'
+    # 依赖名不带 registry 主机：ghcr.io/triggerdotdev/trigger.dev 在 Dependabot 里叫 triggerdotdev/trigger.dev。
     ignore:
       # webapp / supervisor 跟随 npm 的 trigger.dev CLI 版本，随上面的 trigger 组一起手工升级（tag 与 digest 一起改）。
-      - dependency-name: ghcr.io/triggerdotdev/trigger.dev
-      - dependency-name: ghcr.io/triggerdotdev/supervisor
+      - dependency-name: triggerdotdev/trigger.dev
+      - dependency-name: triggerdotdev/supervisor
+      # 有状态镜像的大版本要手工迁移数据卷（例如 postgres 换大版本要 pg_upgrade；postgres 18+ 镜像还改了数据目录、
+      # 发现旧的 /var/lib/postgresql/data 挂载点会拒绝启动），不让 Dependabot 提。
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']
+      - dependency-name: supabase/postgres
+        update-types: ['version-update:semver-major']
+      - dependency-name: redis
+        update-types: ['version-update:semver-major']
+      - dependency-name: clickhouse/clickhouse-server
+        update-types: ['version-update:semver-major']
+      - dependency-name: bitnamilegacy/minio
+        update-types: ['version-update:semver-major']
+      - dependency-name: s2-streamstore/s2
+        update-types: ['version-update:semver-major']
+    # 与 npm 条目一致：minor / patch 合成一个 PR，其余镜像的大版本单独开 PR。
     groups:
       images:
         patterns: ['*']
+        update-types: ['minor', 'patch']
     commit-message:
       prefix: 'chore(deps)'
