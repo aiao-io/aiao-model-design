@@ -225,9 +225,15 @@ pnpm nx run-many -t lint test build
 
 ### 拆分后的已知问题（English）
 
-The code was moved as-is; fixing the build in the new home is a follow-up.
+Resolved on `chore/deps-0.0.29-ci`:
 
-- `@aiao/*` packages that stayed in aiao-io/rxdb are consumed from npm at `0.0.28`:
-  `@aiao/rxdb`, `@aiao/rxdb-angular`, `@aiao/rxdb-adapter-sqlite-wasm`, `@aiao/rxdb-adapter-electron`, `@aiao/rxdb-model-angular`, `@aiao/rxdb-plugin-history`, `@aiao/rxdb-plugin-storage`, `@aiao/rxdb-plugin-working-tree`, `@aiao/rxdb-plugin-tree`, `@aiao/rxdb-client-generator`, `@aiao/code-editor-angular`, `@aiao/utils`.
-  The moved code was written against rxdb main, so APIs newer than 0.0.28 will not resolve yet.
-- Root scripts copied from rxdb: scripts/audit/app-requirements.mjs, scripts/audit/requirements-consistency.mjs, scripts/ci/test-prereq-tasks.mjs, scripts/e2e-static-server.mjs
+- `@aiao/*` packages that stayed in aiao-io/rxdb are consumed from npm at `0.0.29` (the release cut at the split commit `3e75ddd35`), so the moved code and its dependencies come from the same rxdb revision.
+- The missing toolchain dependencies (`@eslint/js`, `angular-eslint`, `@types/node`, `@subframe7536/sqlite-wasm`) are declared; Nx loads `eslint.config.mjs` again.
+- Paths into the old monorepo are gone: `styles.scss` imports `@aiao/rxdb-model-angular/tailwind.css`, `generate-models` runs the `@aiao/rxdb-client-generator` bin, and `tsconfig.base.json` no longer maps `packages/rxdb-*`.
+- `requirements-check` passes: `capabilities: [rxdb:US-XXX]` is checked against [a mirrored index of rxdb platform stories](requirements/external/README.md), and links into aiao-io/rxdb point at the pinned commit.
+- CI runs format, requirement and script gates, lint / typecheck / test / build, the web bundle secret scan, Playwright e2e and the API Worker network test. The local Docker dev stack (`dev`, `supabase-*`, `trigger-*`) and the deploy targets stay out of CI because they need Docker services or production credentials.
+
+Still open:
+
+- Root scripts copied from rxdb and kept as-is: `scripts/audit/app-requirements.mjs`, `scripts/audit/requirements-consistency.mjs`, `scripts/e2e-static-server.mjs`. They now belong to this repository and no longer track upstream changes.
+- `@visactor/vtable-editors` (pulled in by `@aiao/rxdb-model`) ships an ESM entry with extensionless imports that Node cannot load; `apps/web/vite.config.mts` inlines that chain for Vitest. Drop the workaround once the package is fixed upstream.
