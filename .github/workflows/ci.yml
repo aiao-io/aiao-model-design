@@ -1,5 +1,12 @@
 name: CI
 
+# 覆盖面：本仓库所有能在 ubuntu runner 上跑的验证都在这里。
+# 不在 CI 跑的目标与原因：
+#   - aiao-model-design:dev / dev-* / supabase-* / trigger-*：本地开发栈（Docker 起 Supabase 与自托管 Trigger.dev），
+#     只服务本机联调，不产出验证结论。
+#   - aiao-model-design-api:deploy、aiao-model-design-agent:deploy：发布到 Cloudflare / Trigger.dev，需要生产凭据。
+#   - aiao-model-design-agent:dev：连真实 Trigger.dev 实例与模型供应商，需要密钥。
+
 on:
   push:
     branches: [main]
@@ -13,6 +20,7 @@ env:
   CI: true
   NX_NO_CLOUD: true
   NX_DAEMON: false
+  NX_TUI: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -31,10 +39,17 @@ jobs:
         with:
           save-metadata-cache: 'true'
       - name: Format
-        run: pnpm nx format:check
-        continue-on-error: true
+        run: pnpm nx format:check --all
+      # 需求结构门禁、脚本单测（本地开发栈脚本与密钥扫描规则），都是纯 Node，不起服务
+      - name: Requirements and script gates
+        run: >-
+          pnpm nx run-many -p aiao-model-design -t requirements-check requirements-test security-test dev-test
+          --parallel=1 --output-style=static
       - name: Lint, typecheck, test and build
         run: pnpm nx run-many -t lint typecheck test build --parallel=3 --output-style=static
+      # web 构建产物里不能出现服务端密钥（依赖上一步的 web build，命中缓存）
+      - name: Web bundle secret scan
+        run: pnpm nx run aiao-model-design:security-check --output-style=static
 
   e2e:
     name: e2e
@@ -49,13 +64,14 @@ jobs:
       - uses: ./.github/actions/playwright-chromium
       - name: E2E
         run: pnpm nx run-many -t e2e --parallel=1 --output-style=static
+      # Worker 网络用例：wrangler dev 起 API Worker，Chromium 走真实网络打 Supabase / Trigger.dev 桩
+      - name: API Worker network test
+        run: pnpm nx run aiao-model-design-api:test-worker --output-style=static
+      # nxE2EPreset 在 TS 解决方案布局下把产物写到 {projectRoot}/test-output/playwright（output / report）
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playwright-report
-          path: |
-            dist/.playwright/**
-            **/playwright-report/**
-            **/test-results/**
-          if-no-files-found: ignore
+          path: apps/web-e2e/test-output/playwright/
+          if-no-files-found: warn
