@@ -21,8 +21,8 @@
     "noImplicitReturns": true,
     "noUnusedLocals": true,
     "paths": {
-      "@aiao-model-design/model-ops": ["./aiao-model-design/packages/model-ops/src/index.ts"],
-      "@aiao-model-design/model-ops/testing": ["./aiao-model-design/packages/model-ops/src/testing.ts"],
+      "@aiao-model-design/model-ops": ["./packages/model-ops/src/index.ts"],
+      "@aiao-model-design/model-ops/testing": ["./packages/model-ops/src/testing.ts"],
       "@aiao/rxdb-plugin-storage/devtools-desktop": [
         "./packages/rxdb-plugin-storage/src/devtools-desktop-filesystem.ts"
       ],

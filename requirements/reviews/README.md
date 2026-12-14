@@ -1,0 +1,5 @@
+# AI Review 规则与记录
+
+模型设计器的新问题不写在本目录顶层，统一写在本目录下按真实 Nx 项目名分的子目录 `requirements/reviews/<projectKey>/`，用仓库的 `ai-code-review` skill 评审与处理。规则、模板与状态转移只有 rxdb 仓库根目录一份，见 [rxdb 的根评审规则](https://github.com/aiao-io/rxdb/blob/main/requirements/reviews/README.md)。
+
+本目录顶层只保留应用早先写下的旧记录（目前没有）：按原 ID 就地处理，关闭后保留处置结果。

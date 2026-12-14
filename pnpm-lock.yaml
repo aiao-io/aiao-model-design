@@ -462,7 +462,7 @@ importers:
         specifier: 4.173.1
         version: 4.173.1(@types/node@26.6.12)(vitest@4.1.11)
 
-  aiao-model-design/apps/agent:
+  apps/agent:
     dependencies:
       '@ai-sdk/anthropic':
         specifier: 4.0.120
@@ -493,7 +493,7 @@ importers:
         specifier: 4.9.7
         version: 4.9.7(rxjs@7.8.2)(typescript@6.0.3(patch_hash=ef3c2292deb88eb14130359d5acc1febc0226af46b7b945db6c7250c6cb4efbb))
 
-  aiao-model-design/apps/api:
+  apps/api:
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^5.20261210.1
@@ -502,7 +502,7 @@ importers:
         specifier: ^4.173.1
         version: 4.173.1(@types/node@26.6.12)(vitest@4.1.11)
 
-  aiao-model-design/apps/web:
+  apps/web:
     dependencies:
       '@ai-sdk/angular':
         specifier: 3.0.195
@@ -517,7 +517,7 @@ importers:
         specifier: 7.1.5
         version: 7.1.5(zod@4.6.7)
 
-  aiao-model-design/packages/model-ops: {}
+  packages/model-ops: {}
 
 packages:
 

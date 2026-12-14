@@ -1,6 +1,6 @@
 packages:
-  - 'aiao-model-design/apps/*'
-  - 'aiao-model-design/packages/*'
+  - 'apps/*'
+  - 'packages/*'
 allowBuilds:
   '@depot/cli': false
   '@parcel/watcher': true

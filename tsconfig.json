@@ -7,16 +7,16 @@
   "files": [],
   "references": [
     {
-      "path": "./aiao-model-design/apps/agent"
+      "path": "./apps/agent"
     },
     {
-      "path": "./aiao-model-design/apps/api"
+      "path": "./apps/api"
     },
     {
-      "path": "./aiao-model-design/apps/web"
+      "path": "./apps/web"
     },
     {
-      "path": "./aiao-model-design/packages/model-ops"
+      "path": "./packages/model-ops"
     }
     ]
 }

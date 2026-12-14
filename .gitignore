@@ -172,9 +172,9 @@ rxdb-admin-template/apps/angular/.generated/
 .vitest
 
 # aiao-model-design 本地 Trigger.dev 自托管状态
-aiao-model-design/infra/trigger/.env
-aiao-model-design/infra/trigger/registry/auth.htpasswd
-!aiao-model-design/infra/trigger/.env.example
+infra/trigger/.env
+infra/trigger/registry/auth.htpasswd
+!infra/trigger/.env.example
 aiao-media/prod_test/*
 
 # Aiao Media 本地 Wrangler 数据、桌面构建产物和前端生成文件
