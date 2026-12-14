@@ -188,7 +188,10 @@ test('Trigger.dev 镜像与 trigger CLI 同版本，并钉 digest', async () => 
   assert.match(images.supervisor, new RegExp(`^ghcr\\.io/triggerdotdev/supervisor:v${version}@sha256:[0-9a-f]{64}$`));
 });
 
-test('全部镜像都是字面量 tag@digest，tag 是具体版本而不是 latest', async () => {
+/** 具体版本号形式的 tag（可带 v 前缀和发行后缀），拒绝 latest、lts、stable、edge 这类浮动通道名。 */
+const VERSION_TAG = /^v?\d+(?:\.\d+)*(?:-[\w.-]+)?$/;
+
+test('全部镜像都是字面量 tag@digest，tag 是具体版本号而不是浮动通道', async () => {
   const images = await serviceImages();
   assert.deepEqual(Object.keys(images).sort(), [
     'clickhouse',
@@ -205,8 +208,9 @@ test('全部镜像都是字面量 tag@digest，tag 是具体版本而不是 late
   ]);
   for (const [service, image] of Object.entries(images)) {
     assert.doesNotMatch(image, /\$\{/, `${service} 的镜像不能再由本地 .env 改写：${image}`);
-    assert.match(image, /^[^\s@]+:[^\s@:]+@sha256:[0-9a-f]{64}$/, `${service} 必须钉成 tag@digest：${image}`);
-    assert.doesNotMatch(image, /:latest@/, `${service} 的 tag 写成 latest，看不出钉的是哪个版本：${image}`);
+    const [, tag] = /^[^\s@]+:([^\s@:]+)@sha256:[0-9a-f]{64}$/.exec(image) ?? [];
+    assert.ok(tag, `${service} 必须钉成 tag@digest：${image}`);
+    assert.match(tag, VERSION_TAG, `${service} 的 tag 不是具体版本号：${image}`);
   }
 });
 
@@ -257,8 +261,12 @@ test('electric 连的 main 库在 postgres 初始化时就建好，electric 等 
   const postgres = await serviceBlock('webapp-compose.yml', 'postgres');
   // main 原本由 webapp 的迁移创建；electric 抢在迁移之前连上就会因 3D000 database "main" does not exist 退出并被重启
   assert.match(postgres, /^ {6}POSTGRES_DB: main$/m);
-  // 走 TCP：初始化阶段的临时实例只听 unix socket，健康检查只会在正式实例起来后通过
-  assert.match(postgres, /test: \['CMD', 'pg_isready', '-U', 'postgres', '-d', 'main', '-h', '127\.0\.0\.1'\]/);
+  // 健康检查真的连 main 执行 SELECT 1（库不存在会失败），且走 TCP：初始化阶段的临时实例只听 unix socket。
+  // 不用 pg_isready：它对 3D000（库不存在）也判通过。
+  assert.match(
+    postgres,
+    /test: \['CMD-SHELL', 'PGPASSWORD="\$\$POSTGRES_PASSWORD" psql -h 127\.0\.0\.1 -U postgres -d main -tAc "SELECT 1"'\]/
+  );
   const electric = await serviceBlock('webapp-compose.yml', 'electric');
   assert.match(electric, / {4}depends_on:\n {6}postgres:\n {8}condition: service_healthy\n/);
   assert.match(electric, /@postgres:5432\/main\?/);
