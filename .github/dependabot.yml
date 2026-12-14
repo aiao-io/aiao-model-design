@@ -4,6 +4,8 @@
 # SHA 不会像 tag 那样自己前进，上游的安全修复只能靠 Dependabot 升级：它认得
 # `uses: owner/repo@<sha> # vX` 这种写法，会把 SHA 和尾注一起改。删掉这个文件，钉死的 SHA 就永远停在旧版本。
 #
+# 镜像同理：infra/ 下的 compose 文件全部钉 tag@digest，靠下面的 docker-compose 条目升级。
+#
 # 没有配 labels：本仓库没有 dependencies / github-actions 标签，Dependabot 遇到不存在的标签会在 PR 上报错。
 
 version: 2
@@ -30,6 +32,8 @@ updates:
 
   # npm / pnpm workspace（根 package.json 与 apps/*、packages/* 的清单）。
   # 分组并限制并发 PR：不分组的话每周会开出几十个 PR。安全更新不受 open-pull-requests-limit 限制。
+  # Dependabot 只改 package.json 与锁文件，不改 pnpm-workspace.yaml：被那里的 overrides 钉住精确版本的直接依赖，
+  # 升级不会生效。所以 overrides 不再钉任何直接依赖；唯一的例外 typescript 在下面 ignore。
   - package-ecosystem: npm
     directory: '/'
     schedule:
@@ -37,22 +41,47 @@ updates:
       day: monday
       time: '05:00'
     open-pull-requests-limit: 5
+    ignore:
+      # typescript 由 overrides 统一成 6.0.3，并带 patchedDependencies 补丁（patches/typescript@6.0.3.patch）；
+      # 升级必须同时重做补丁并改 override，手工进行。
+      - dependency-name: typescript
     groups:
       # @aiao/* 由 aiao-io/rxdb 同批发版，彼此是精确版本的 peer，必须一起升。
       aiao:
         patterns: ['@aiao/*']
       # Angular 各包版本必须对齐（另见 pnpm-workspace.yaml 的 overrides）。
       angular:
-        patterns: ['@angular/*', '@angular-devkit/*', '@schematics/angular', 'angular-eslint', 'ng-packagr']
-      # trigger.dev CLI / SDK 与 infra/trigger 的镜像版本对齐（scripts/trigger/trigger-local.spec.mjs 校验）。
+        patterns: ['@angular/*', '@angular-devkit/*', '@schematics/angular', 'angular-eslint']
+      # trigger.dev CLI / SDK 与 infra/trigger 的 webapp / supervisor 镜像必须同版本（scripts/trigger/trigger-local.spec.mjs
+      # 校验）。这一组的 PR 会因此先红：在同一个 PR 里把两个镜像的 tag 与 digest 改到新版本后才会变绿。
       trigger:
         patterns: ['trigger.dev', '@trigger.dev/*']
       # nx 与它的插件必须严格同版本；构建 / 测试工具链一起看。
       toolchain:
-        patterns: ['nx', '@nx/*', 'typescript', 'vite', 'vitest', '@vitest/*', '@playwright/*', 'playwright']
+        patterns: ['nx', '@nx/*', 'vite', 'vitest', '@vitest/*', '@playwright/*', 'playwright']
       # 其余按 minor / patch 合成一个，major 单独开 PR（大概率要改代码）。
       minor-and-patch:
         patterns: ['*']
         update-types: ['minor', 'patch']
+    commit-message:
+      prefix: 'chore(deps)'
+
+  # 本地开发栈的镜像：infra/trigger/{webapp,worker}-compose.yml 与 infra/supabase/docker-compose.yml。
+  # 文件名都匹配 Dependabot 的 compose 文件规则（…compose….yml）。
+  - package-ecosystem: docker-compose
+    directories:
+      - '/infra/trigger'
+      - '/infra/supabase'
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+    ignore:
+      # webapp / supervisor 跟随 npm 的 trigger.dev CLI 版本，随上面的 trigger 组一起手工升级（tag 与 digest 一起改）。
+      - dependency-name: ghcr.io/triggerdotdev/trigger.dev
+      - dependency-name: ghcr.io/triggerdotdev/supervisor
+    groups:
+      images:
+        patterns: ['*']
     commit-message:
       prefix: 'chore(deps)'

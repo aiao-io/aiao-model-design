@@ -12,15 +12,17 @@ name: CI
 # 不在 CI 跑的目标与原因：
 #   - 常驻进程，只服务本机开发、不会自己结束，也不产出验证结论：
 #     aiao-model-design:dev / dev-agent，web:dev / serve / serve-static / watch-deps，api:dev / serve。
+#     它们依赖的准备步骤（dev-ports、dev-config 及两套 Docker 栈）由 dev-stack job 覆盖。
 #   - aiao-model-design-web:build-deps：@nx/vite 推断的空目标（nx:noop，只依赖 ^build）；web 唯一的项目依赖
 #     model-ops 没有 build 目标，跑了也不做任何事。
-#     它们依赖的准备步骤（dev-ports、dev-config 及两套 Docker 栈）由 dev-stack job 覆盖。
 #   - 跟随日志的常驻进程：aiao-model-design:dev-supabase / dev-trigger；一次性的 supabase-logs / trigger-logs
 #     只在 dev-stack 失败时用来输出排障信息。
 #   - aiao-model-design-agent:dev：`trigger dev` 要连已创建项目的 Trigger.dev 实例并持有 Development key 与
 #     模型供应商密钥；项目与 key 要在 Trigger.dev 控制台里用魔法链接登录后手工创建（见 README），runner 上做不到。
 #   - aiao-model-design-api:deploy、aiao-model-design-agent:deploy：发布到 Cloudflare / Trigger.dev，需要生产凭据。
-#   - aiao-model-design:verify：本地一键聚合，内容与上面在 CI 分开跑的目标相同。
+#   - aiao-model-design:verify：本地一键聚合，覆盖 main / e2e job 里的 Nx 目标（需求与脚本门禁、全部项目的 lint /
+#     typecheck / test、web 与 api 构建、密钥扫描、test-worker、e2e）；格式检查、生成物漂移检查和 dev-stack
+#     冒烟不在 verify 里，只在 CI 跑。
 #   - web-e2e 的 e2e-ci / e2e-ci--*：Nx 对同一批用例的按文件拆分，CI 直接跑 e2e。
 
 on:

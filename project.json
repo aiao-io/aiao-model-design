@@ -10,12 +10,18 @@
       "continuous": true,
       "cache": false,
       "dependsOn": [
-        { "projects": ["aiao-model-design-web"], "target": "dev", "waitFor": "ready" },
+        {
+          "projects": ["aiao-model-design-web"],
+          "target": "dev",
+          "waitFor": "ready"
+        },
         "dev-agent",
         "dev-supabase",
         "dev-trigger"
       ],
-      "readyWhen": { "url": "http://127.0.0.1:8788/" },
+      "readyWhen": {
+        "url": "http://127.0.0.1:8788/"
+      },
       "options": {
         "command": "node scripts/dev/open-dashboard.mjs"
       }
@@ -142,7 +148,12 @@
     "security-check": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": [{ "projects": ["aiao-model-design-web"], "target": "build" }],
+      "dependsOn": [
+        {
+          "projects": ["aiao-model-design-web"],
+          "target": "build"
+        }
+      ],
       "options": {
         "command": "node scripts/check-web-secrets.mjs"
       }
@@ -168,7 +179,8 @@
             "aiao-model-design-web",
             "aiao-model-design-api",
             "aiao-model-design-agent",
-            "aiao-model-design-model-ops"
+            "aiao-model-design-model-ops",
+            "aiao-model-design-web-e2e"
           ],
           "target": "lint"
         },
@@ -177,7 +189,8 @@
             "aiao-model-design-web",
             "aiao-model-design-api",
             "aiao-model-design-agent",
-            "aiao-model-design-model-ops"
+            "aiao-model-design-model-ops",
+            "aiao-model-design-web-e2e"
           ],
           "target": "typecheck"
         },
@@ -190,9 +203,18 @@
           ],
           "target": "test"
         },
-        { "projects": ["aiao-model-design-web", "aiao-model-design-api"], "target": "build" },
-        { "projects": ["aiao-model-design-api"], "target": "test-worker" },
-        { "projects": ["aiao-model-design-web-e2e"], "target": "e2e" }
+        {
+          "projects": ["aiao-model-design-web", "aiao-model-design-api"],
+          "target": "build"
+        },
+        {
+          "projects": ["aiao-model-design-api"],
+          "target": "test-worker"
+        },
+        {
+          "projects": ["aiao-model-design-web-e2e"],
+          "target": "e2e"
+        }
       ]
     },
     "lint": {
