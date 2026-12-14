@@ -74,16 +74,17 @@ test('本地实例没有 Development key 时不写占位值', async t => {
   await assert.rejects(readFile(files.triggerEnvFile), { code: 'ENOENT' });
 });
 
-test('本地实例暂不可查询时保留配置并报告未完成恢复', async t => {
+test('查询本地实例失败时直接报错，不吞成「未恢复」，也不写配置', async t => {
   const files = await fixture(t);
-  const result = await recoverLocalAgentConfig({
-    ...files,
-    findCredentials: async () => {
-      throw new Error('docker is unavailable');
-    }
-  });
-
-  assert.equal(result.status, 'unavailable');
+  await assert.rejects(
+    recoverLocalAgentConfig({
+      ...files,
+      findCredentials: async () => {
+        throw new Error('docker compose exec 退出：1');
+      }
+    }),
+    /docker compose exec 退出：1/
+  );
   await assert.rejects(readFile(files.devVarsFile), { code: 'ENOENT' });
 });
 
