@@ -8,6 +8,14 @@
   "targets": {
     "e2e": {
       "dependsOn": ["aiao-model-design-web:build", "aiao-model-design-web:build-agent-fixture"]
+    },
+    "typecheck": {
+      "cache": true,
+      "executor": "nx:run-commands",
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc --project apps/web-e2e/tsconfig.json --noEmit"
+      }
     }
   }
 }

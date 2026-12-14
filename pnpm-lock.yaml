@@ -176,8 +176,6 @@ overrides:
   '@prisma/config@6>deepmerge-ts': ^8.0.0
   trigger.dev>zod: ^4.6.7
   '@visactor/vtable>lodash': ^4.18.1
-  brace-expansion@1: ^1.1.21
-  brace-expansion@2: ^2.1.7
   brace-expansion@5: ^5.0.12
   dompurify@3: ^3.4.16
   effect: 3.22.4
@@ -185,7 +183,6 @@ overrides:
   fast-uri@3: ^3.1.8
   follow-redirects: ^1.16.2
   geojson-flatten>minimist: ^1.2.8
-  giget@1>tar: ^7.5.22
   lodash-es: ^4.18.1
   points-on-path@0.2.1>points-on-curve: 1.0.1
   roughjs@4.6.6>points-on-curve: 1.0.1
