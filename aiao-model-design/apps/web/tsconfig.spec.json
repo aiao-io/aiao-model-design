@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "outDir": "../../../dist/out-tsc",
+    "types": ["vitest/globals", "node"]
+  },
+  "extends": "./tsconfig.json",
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.js"],
+  "references": [
+    {
+      "path": "../../packages/model-ops/tsconfig.lib.json"
+    }
+    ]
+}

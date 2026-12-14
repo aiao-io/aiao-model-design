@@ -1,0 +1,22 @@
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    "ignoreDeprecations": "6.0"
+  },
+  "extends": "./tsconfig.base.json",
+  "files": [],
+  "references": [
+    {
+      "path": "./aiao-model-design/apps/agent"
+    },
+    {
+      "path": "./aiao-model-design/apps/api"
+    },
+    {
+      "path": "./aiao-model-design/apps/web"
+    },
+    {
+      "path": "./aiao-model-design/packages/model-ops"
+    }
+    ]
+}
