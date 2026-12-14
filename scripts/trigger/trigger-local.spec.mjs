@@ -7,6 +7,7 @@ import { parseEnv } from 'node:util';
 import {
   composeArgs,
   files,
+  HTPASSWD_IMAGE,
   initializeEnvironment,
   localEnvironment,
   migrateLocalEndpoints,
@@ -187,7 +188,7 @@ test('Trigger.dev 镜像与 trigger CLI 同版本，并钉 digest', async () => 
   assert.match(images.supervisor, new RegExp(`^ghcr\\.io/triggerdotdev/supervisor:v${version}@sha256:[0-9a-f]{64}$`));
 });
 
-test('没有浮动的 latest 镜像：用 latest 标签的必须带 digest', async () => {
+test('全部镜像都是字面量 tag@digest，tag 是具体版本而不是 latest', async () => {
   const images = await serviceImages();
   assert.deepEqual(Object.keys(images).sort(), [
     'clickhouse',
@@ -204,9 +205,9 @@ test('没有浮动的 latest 镜像：用 latest 标签的必须带 digest', asy
   ]);
   for (const [service, image] of Object.entries(images)) {
     assert.doesNotMatch(image, /\$\{/, `${service} 的镜像不能再由本地 .env 改写：${image}`);
-    assert.doesNotMatch(image, /:latest$/, `${service} 用了浮动的 latest：${image}`);
+    assert.match(image, /^[^\s@]+:[^\s@:]+@sha256:[0-9a-f]{64}$/, `${service} 必须钉成 tag@digest：${image}`);
+    assert.doesNotMatch(image, /:latest@/, `${service} 的 tag 写成 latest，看不出钉的是哪个版本：${image}`);
   }
-  for (const service of ['docker-proxy', 'minio', 's2']) assert.match(images[service], /@sha256:[0-9a-f]{64}$/);
 });
 
 test('supervisor 等 webapp 健康后才启动：它读的 worker token 由 webapp 首次启动时写出', async () => {
@@ -216,4 +217,32 @@ test('supervisor 等 webapp 健康后才启动：它读的 worker token 由 weba
     supervisor,
     / {4}depends_on:\n {6}docker-proxy:\n {8}condition: service_healthy\n {6}webapp:\n {8}condition: service_healthy\n/
   );
+});
+
+test('webapp 等 postgres / redis / clickhouse 健康后才启动：它一启动就跑迁移，连不上库会退出并被重启', async () => {
+  const text = await readFile(path.resolve(import.meta.dirname, '../../infra/trigger/webapp-compose.yml'), 'utf8');
+  const webapp = /^ {2}webapp:\n((?: {4}.*\n|\n)*)/m.exec(text)[1];
+  const dependsOn = / {4}depends_on:\n((?: {6}.*\n)*)/
+    .exec(webapp)[1]
+    .split('\n')
+    .filter(line => !/^\s*#/.test(line))
+    .join('\n');
+  assert.equal(
+    dependsOn,
+    [
+      '      postgres:',
+      '        condition: service_healthy',
+      '      redis:',
+      '        condition: service_healthy',
+      '      clickhouse:',
+      '        condition: service_healthy',
+      '      s2:',
+      '        condition: service_started',
+      ''
+    ].join('\n')
+  );
+});
+
+test('生成 registry 认证文件用的 httpd 镜像钉 tag@digest', () => {
+  assert.match(HTPASSWD_IMAGE, /^httpd:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
 });

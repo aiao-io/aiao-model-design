@@ -18,6 +18,8 @@ export const files = {
 };
 
 const TRIGGER_PORT = 8030;
+/** 生成 registry 认证文件（bcrypt htpasswd）用的镜像；不在 compose 文件里，Dependabot 不会更新它，升级时手工改 tag 与 digest。 */
+export const HTPASSWD_IMAGE = 'httpd:2.4.72@sha256:9cf7522cf82993ba13c53f0a81ff3b4fff5ae2a7e50daaa95421fbf13f8ec82f';
 /** 跑完即退出的初始化服务（写 s2 的 basin 配置）。 */
 const ONE_SHOT_SERVICES = ['s2-init'];
 const TRIGGER_SERVICES = [
@@ -215,7 +217,7 @@ async function registryAuth(env) {
   }
   const output = await capture(
     'docker',
-    ['run', '--rm', '-i', 'httpd:2', 'htpasswd', '-Bni', env.DOCKER_REGISTRY_USERNAME],
+    ['run', '--rm', '-i', HTPASSWD_IMAGE, 'htpasswd', '-Bni', env.DOCKER_REGISTRY_USERNAME],
     { input: `${env.DOCKER_REGISTRY_PASSWORD}\n` }
   );
   const line = output

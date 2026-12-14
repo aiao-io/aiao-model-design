@@ -14,11 +14,17 @@ services:
     logging: *logging-config
     ports:
       - ${WEBAPP_PUBLISH_IP:-0.0.0.0}:8030:3000
+    # webapp 一启动就跑数据库迁移，不等库就绪；冷启动时库还没接受连接会直接退出并被重启。
     depends_on:
-      - postgres
-      - redis
-      - clickhouse
-      - s2
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      # s2 没有健康检查，只能等它启动
+      s2:
+        condition: service_started
     networks:
       - webapp
       - supervisor
@@ -125,7 +131,7 @@ services:
       - wal_level=logical
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env - run ./generate-secrets.sh}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD - run pnpm nx run aiao-model-design:trigger-up}
       POSTGRES_DB: ${POSTGRES_DB:-postgres}
     healthcheck:
       test: ['CMD', 'pg_isready', '-U', 'postgres']
@@ -183,7 +189,7 @@ services:
         hard: 262144
     environment:
       CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env - run ./generate-secrets.sh}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD - run pnpm nx run aiao-model-design:trigger-up}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     volumes:
       # The same volume works across upgrades from the previous Bitnami-based
@@ -250,7 +256,7 @@ services:
       - minio:/bitnami/minio/data
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-${OBJECT_STORE_ACCESS_KEY_ID:-admin}}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-${OBJECT_STORE_SECRET_ACCESS_KEY:?Set OBJECT_STORE_SECRET_ACCESS_KEY in .env - run ./generate-secrets.sh}}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-${OBJECT_STORE_SECRET_ACCESS_KEY:?Set OBJECT_STORE_SECRET_ACCESS_KEY - run pnpm nx run aiao-model-design:trigger-up}}
       MINIO_DEFAULT_BUCKETS: packets
       MINIO_BROWSER: 'on'
     healthcheck:
@@ -294,7 +300,7 @@ services:
   # Runs as root so it can write to the named volume; storage lives in SlateDB
   # under /data, and the basin is created on startup from the generated spec.
   s2:
-    image: ghcr.io/s2-streamstore/s2:latest@sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c
+    image: ghcr.io/s2-streamstore/s2:0.33.0@sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     depends_on:
