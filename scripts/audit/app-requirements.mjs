@@ -40,16 +40,33 @@ function templates(prefix) {
 
 /**
  * 文本里任何写法的 aiao-io/rxdb URL：行内链接、引用式定义、自动链接、裸 URL 都算，不区分大小写，协议与 www 可省略。
- * 捕获主机与仓库之后的路径。
+ *
+ * 分词参照 GFM 自动链接，不靠排除字符表：
+ * - 开头前面不能是字母数字、`.`、`-`，也不能是「字母数字 + 下划线」（`foo_https://…` 不扫，`_https://…_` 照扫）；
+ *   省略协议时主机前面也不能是 `/`，免得协议被拒后又从 `//github.com` 处重新匹配；
+ * - 仓库名之后只取 RFC 3986 允许的 ASCII 字符，遇到任何非 ASCII 字符（全角标点、CJK 括号与引号、中文正文、“”‘’）、
+ *   空白、`<`、`>`、反引号、`"` 就截止，所以中文行文里紧挨着的下一个 URL 会单独匹配；
+ * - 截止后再按 trimUrlTail 去掉结尾标点。
  */
 const RXDB_URL =
-  /(?<![A-Za-z0-9.-])(?:https?:\/\/)?(?:www\.)?(github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb(?![A-Za-z0-9.-])((?:\/[^\s<>()[\]"'`]*)?)/gi;
+  /(?:(?<![A-Za-z0-9.-]|[A-Za-z0-9]_+)https?:\/\/|(?<![A-Za-z0-9./-]|[A-Za-z0-9]_+))(?:www\.)?(github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb([A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]*)/gi;
 
-/**
- * 裸 URL 结尾不属于链接的字符：ASCII 与全角标点、CJK 右括号 / 右引号、markdown 强调符号。
- * 分类前先去掉，分类与报错展示用的是同一个 URL。
- */
-const URL_TRAILER = /[.,;:!?*_`'"）)\]」』】〕》〉！？。，、；：…]+$/u;
+/** URL 结尾反复去掉的 ASCII 标点与 markdown 强调符号。 */
+const TRAILING_PUNCTUATION = /[.,;:!?*_'"]$/;
+
+/** 去掉 URL 结尾的标点；`)`、`]` 只在 URL 里没有对应左括号时才去掉（GFM 的括号配平规则）。 */
+function trimUrlTail(url) {
+  const count = (text, char) => text.split(char).length - 1;
+  let trimmed = url;
+  for (;;) {
+    const last = trimmed.at(-1);
+    const unbalanced =
+      (last === ')' && count(trimmed, ')') > count(trimmed, '(')) ||
+      (last === ']' && count(trimmed, ']') > count(trimmed, '['));
+    if (last === undefined || (!TRAILING_PUNCTUATION.test(last) && !unbalanced)) return trimmed;
+    trimmed = trimmed.slice(0, -1);
+  }
+}
 
 /**
  * 给 rxdb URL 分类。文件引用（`blob` / `tree` / `raw`，含不带路径的 `tree/<ref>`，以及 raw.githubusercontent.com）
@@ -71,7 +88,9 @@ function classifyRxdbUrl(host, urlPath, rxdbCommits) {
 /** 扫描整篇文档里的 rxdb URL（模板里带占位符的链接也查：可达性可以跳过，钉 SHA 不能）。 */
 function checkRxdbUrls(doc, rxdbCommits, errors) {
   for (const match of doc.text.matchAll(RXDB_URL)) {
-    const urlPath = match[2].replace(URL_TRAILER, '');
+    const urlPath = trimUrlTail(match[2]);
+    // 仓库名后面紧跟的不是 `/`、`?`、`#`：那是别的仓库（rxdb-test、rxdb.git），不归这里管
+    if (urlPath !== '' && !/^[/?#]/.test(urlPath)) continue;
     const url = match[0].slice(0, match[0].length - match[2].length) + urlPath;
     const kind = classifyRxdbUrl(match[1], urlPath, rxdbCommits);
     if (kind === 'unpinned') errors.push(`${doc.rel}: 指向 aiao-io/rxdb 的文件链接必须钉登记过的固定提交 → ${url}`);

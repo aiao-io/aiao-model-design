@@ -327,3 +327,44 @@ test('去掉结尾标点后再分类，报错里显示的就是参与分类的�
     ]
   );
 });
+
+test('中文行文里 URL 后面紧跟全角标点和正文：在第一个非 ASCII 字符处截断，不误报', async t => {
+  const [registered] = RXDB_COMMITS;
+  const base = 'https://github.com/aiao-io/rxdb';
+  const allowed = [
+    `${base}/pull/275，已合并到 main`,
+    `${base}/pull/275。后续再看`,
+    `目录 ${base}/tree/${registered}，里面有实现`,
+    `提交 ${base}/commit/${registered}、${base}/pull/275 都已合并`,
+    `见“${base}/pull/275”`,
+    `见‘${base}/pull/276’`,
+    `（${base}/pull/275）里讨论过`,
+    `「${base}/pull/275」中提到`,
+    `${base}/issues/12：已关闭`,
+    `文件 ${base}/blob/${registered}/docs/a_(b).md 与 [链接](${base}/blob/${registered}/docs/a_(b).md)`,
+    `下划线结尾的文件名 ${base}/blob/${registered}/foo_.md`,
+    `不是本仓库：${base}-test/blob/main/x.md、${base}.git`,
+    `前面是单词字符的不扫：foo_${base}/blob/main/x.md`
+  ];
+  const options = await fixture(t);
+  await options.edit('README.md', text => `${text}\n${allowed.join('\n')}\n`);
+  assert.deepEqual((await checkRequirements(options)).errors, []);
+});
+
+test('两个 URL 用全角标点相连时逐个检查：第二个没钉 SHA 也要报出来', async t => {
+  const [registered] = RXDB_COMMITS;
+  const base = 'https://github.com/aiao-io/rxdb';
+  const options = await fixture(t);
+  await options.edit(
+    'README.md',
+    text =>
+      `${text}\n参考 ${base}/blob/${registered}/a.md，${base}/blob/main/b.md\n参考 ${base}/blob/${registered}/a.md、${base}/tree/main\n`
+  );
+  assert.deepEqual(
+    (await checkRequirements(options)).errors.filter(error => error.startsWith('README.md:')),
+    [
+      `README.md: 指向 aiao-io/rxdb 的文件链接必须钉登记过的固定提交 → ${base}/blob/main/b.md`,
+      `README.md: 指向 aiao-io/rxdb 的文件链接必须钉登记过的固定提交 → ${base}/tree/main`
+    ]
+  );
+});
