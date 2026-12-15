@@ -1,5 +1,6 @@
 import { mockChatAgent } from '@trigger.dev/sdk/ai/test';
 
+import { OpenTelemetry } from '@ai-sdk/otel';
 import type { LanguageModelV4Prompt, LanguageModelV4StreamPart } from '@ai-sdk/provider';
 import type { ModelToolOutput } from '@aiao-model-design/model-ops';
 import { sampleShop } from '@aiao-model-design/model-ops/testing';
@@ -78,6 +79,15 @@ afterEach(async () => {
   await Promise.all(harnesses.splice(0).map(harness => harness.close()));
 });
 
+describe('模型调用的 trace', () => {
+  it('加载时注册一次 @ai-sdk/otel，run 启动时 SDK 不再重复注册', async () => {
+    const model = new MockLanguageModelV4({ doStream: [textStep('好的。')] });
+    await start(model, { model: sampleShop(), edits: [] }).sendMessage(userMessage('u1', '你好'));
+    const integrations = (globalThis as { AI_SDK_TELEMETRY_INTEGRATIONS?: unknown[] }).AI_SDK_TELEMETRY_INTEGRATIONS;
+    expect(integrations?.filter(item => item instanceof OpenTelemetry)).toHaveLength(1);
+  });
+});
+
 describe('会话预热', () => {
   it('Worker 建会话触发的预热不带 clientData 也能启动；缺快照的那一轮不调用模型', async () => {
     const model = new MockLanguageModelV4();
@@ -118,6 +128,23 @@ describe('modelDesignerAgent', () => {
     expect(first.at(-1)).toBe('给订单加发票');
     expect(last.join('\n')).toContain('模型校验通过，没有问题');
     expect(last.join('\n')).not.toMatch(/"ops"/);
+  });
+
+  it('修改带来的新问题随工具结果回到模型，不用再调用校验工具', async () => {
+    const model = new MockLanguageModelV4({
+      doStream: [
+        toolStep('add_entities', { entities: [{ name: 'Tag', displayName: '标签', properties: [] }] }),
+        toolStep('add_properties', { entity: 'Tag', properties: [{ name: 'label', type: 'string' }] }),
+        textStep('已加上标签。')
+      ]
+    });
+    const turn = await start(model, { model: sampleShop(), edits: [] }).sendMessage(userMessage('u1', '加标签'));
+
+    const [added, fixed] = outputs(turn.chunks);
+    expect(added).toMatchObject({ ok: true, summary: expect.stringContaining('这次修改后模型有 1 个新问题') });
+    expect(fixed).toMatchObject({ ok: true, summary: '已为 Tag 新增属性 label' });
+    expect(promptTexts(model.doStreamCalls[1].prompt).at(-1)).toMatch(/- 实体 Tag 没有任何属性（基类字段除外）$/);
+    expect(model.doStreamCalls).toHaveLength(3);
   });
 
   it('工具失败时模型收到原因，草稿不变', async () => {

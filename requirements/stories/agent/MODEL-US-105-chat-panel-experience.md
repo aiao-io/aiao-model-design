@@ -5,7 +5,7 @@ status: Done
 priority: High
 epic: MODEL-EPIC-001
 created: 2026-12-14
-updated: 2026-12-15
+updated: 2026-12-16
 tags: [agent, designer, angular, ux]
 dependsOn: [MODEL-US-102, MODEL-US-104]
 capabilities: []
@@ -75,7 +75,7 @@ capabilities: []
 
 ## 技术笔记
 
-- **消息块**：`toChatItems` 把助手消息的片段按出现顺序收成块：相邻正文合成一段，相邻工具调用合成一组，`ask_user` 是独立的提问块；`step-start`、推理与空正文不打断分组。流式消息另给出当前动作：最后一个有内容的片段是进行中的工具时是该工具，正文正在输出时为空，其余为思考中。旧会话没有块，按 `content` 显示。
+- **消息块**：`toChatItems` 把助手消息的片段按出现顺序收成块：相邻正文合成一段，相邻工具调用合成一组，`ask_user` 是独立的提问块；`step-start` 与空正文不打断分组。推理（思考）原先也不打断分组、不显示，2026-12-16 起显示为独立的思考块，见 [MODEL-US-106](MODEL-US-106-faster-turns-visible-reasoning.md)。流式消息另给出当前动作：最后一个有内容的片段是进行中的工具时是该工具，正文正在输出时为空，其余为思考中。旧会话没有块，按 `content` 显示。
 - **新对话**：`startNewChat()` 只清活跃会话，不建记录；`send()` 没有活跃会话时先建一个以消息开头命名的会话（空白折成一个空格，超过 30 个字符截断），AI 入口不可用时不建。`createSession()` 走同一段逻辑。
 - **自由回答**：提问待回答时 `send(text)` 改为 `answer(toolCallId, { optionId: 'custom', label: text })`，与点选项同一条回填与续轮路径，不产生新的用户消息；`ask_user` 的输出 schema 接受任意 `optionId`，智能体与提示词不用改。
 - **失败与结果**：`turnError` 取当前会话 `chat.error` 的说明，面板在不处于生成中时给出重试（与是否存在 AI 分支无关）；会话服务自身的失败仍走 `error`。合并或丢弃后 `reviewOutcome` 记下处理的变更条数，下一轮开始、切换会话或用户关闭时清掉。丢弃与删除对话由设计器经 `ConfirmDialogService` 确认后才调用服务。

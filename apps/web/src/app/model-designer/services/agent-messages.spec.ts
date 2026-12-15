@@ -121,7 +121,50 @@ describe('toChatItems', () => {
     });
   });
 
-  it('流式消息写明此刻在做什么：工具进行中时是该工具，正文正在输出时为空，其余为思考中', () => {
+  it('思考按发生顺序写成块：相邻的合成一段，夹在工具调用之间时把操作分成前后两组；复制的正文不含思考', () => {
+    const done = (toolCallId: string, name: string) =>
+      ({
+        type: `tool-${name}`,
+        toolCallId,
+        state: 'output-available',
+        input: {},
+        output: { ok: true, ops: [], summary: '好了' }
+      }) as never;
+    const card = (id: string, name: string) => ({ id, name, state: 'done', summary: '好了' });
+    const reply: UIMessage = {
+      id: 'a4',
+      role: 'assistant',
+      parts: [
+        { type: 'step-start' },
+        { type: 'reasoning', text: '用户要博客。', state: 'done' },
+        { type: 'reasoning', text: ' ', state: 'done' },
+        { type: 'reasoning', text: '先建文章。', state: 'done' },
+        { type: 'text', text: '好的。' },
+        done('c1', 'add_entities'),
+        { type: 'step-start' },
+        done('c2', 'link_entities'),
+        { type: 'step-start' },
+        { type: 'reasoning', text: '再加索引。', state: 'streaming' }
+      ]
+    };
+
+    const live = toChatItems([conversation[0], reply], 'streaming')[1];
+    expect(live.content).toBe('好的。');
+    expect(live.activity).toBeUndefined();
+    expect(live.blocks).toEqual([
+      { kind: 'reasoning', id: 'a4-0', text: '用户要博客。\n\n先建文章。', streaming: false },
+      { kind: 'text', id: 'a4-1', text: '好的。' },
+      { kind: 'tools', id: 'c1', tools: [card('c1', 'add_entities'), card('c2', 'link_entities')] },
+      { kind: 'reasoning', id: 'a4-3', text: '再加索引。', streaming: true }
+    ]);
+
+    reply.parts.push(done('c3', 'add_index'));
+    const ended = toChatItems([conversation[0], reply], 'ready')[1];
+    expect(ended.blocks?.map(block => block.kind)).toEqual(['reasoning', 'text', 'tools', 'reasoning', 'tools']);
+    expect(ended.blocks?.[3]).toMatchObject({ kind: 'reasoning', streaming: false });
+  });
+
+  it('流式消息写明此刻在做什么：工具进行中时是该工具，正文或思考正在输出时为空，其余为思考中', () => {
     const turn = (...parts: UIMessage['parts']): UIMessage[] => [
       conversation[0],
       { id: 'a3', role: 'assistant', parts }
@@ -129,7 +172,9 @@ describe('toChatItems', () => {
     const activity = (messages: UIMessage[]) => toChatItems(messages, 'streaming').at(-1)?.activity;
 
     expect(activity(turn({ type: 'step-start' }))).toEqual({ kind: 'thinking' });
-    expect(activity(turn({ type: 'reasoning', text: '想一想', state: 'streaming' }))).toEqual({ kind: 'thinking' });
+    expect(activity(turn({ type: 'reasoning', text: '想一想', state: 'streaming' }))).toBeUndefined();
+    expect(activity(turn({ type: 'reasoning', text: '', state: 'streaming' }))).toEqual({ kind: 'thinking' });
+    expect(activity(turn({ type: 'reasoning', text: '想好了', state: 'done' }))).toEqual({ kind: 'thinking' });
     expect(activity(turn({ type: 'text', text: '好的', state: 'streaming' }))).toBeUndefined();
     expect(activity(turn({ type: 'text', text: '好的', state: 'done' }))).toEqual({ kind: 'thinking' });
     expect(

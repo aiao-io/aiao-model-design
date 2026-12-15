@@ -6,6 +6,7 @@
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.120",
     "@ai-sdk/deepseek": "3.0.98",
+    "@ai-sdk/otel": "1.0.196",
     "@aiao-model-design/model-ops": "workspace:*",
     "@trigger.dev/sdk": "4.9.7",
     "ai": "7.1.5",

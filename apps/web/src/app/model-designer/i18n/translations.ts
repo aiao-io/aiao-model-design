@@ -252,6 +252,8 @@ export interface ModelDesignerTranslations {
     copiedMessage: string;
     scrollToBottom: string;
     thinking: string;
+    /** 一段思考结束后收起时的标题 */
+    reasoning: string;
     /** `{tool}` 为工具显示名 */
     toolRunning: string;
     /** `{count}` 为操作数 */
@@ -546,6 +548,7 @@ export const DEFAULT_TRANSLATIONS: ModelDesignerTranslations = {
     copiedMessage: 'Copied',
     scrollToBottom: 'Scroll to bottom',
     thinking: 'Thinking…',
+    reasoning: 'Reasoning',
     toolRunning: '{tool}…',
     toolsDone: '{count} actions done',
     toolsRejected: '{count} rejected by validation',

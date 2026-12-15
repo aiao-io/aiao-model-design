@@ -1,5 +1,6 @@
+import { OpenTelemetry } from '@ai-sdk/otel';
 import { chat } from '@trigger.dev/sdk/ai';
-import { stepCountIs } from 'ai';
+import { registerTelemetry, stepCountIs } from 'ai';
 import { agentClientData, requireClientData, type AgentClientData } from './client-data';
 import { parseAgentDefinition, pickTools } from './definition';
 import source from './model-designer.md';
@@ -18,6 +19,21 @@ const MAX_STEPS = 40;
 /** 会话空闲多久后结束本次 run；自建实例没有 checkpoint，空闲的 run 会一直占着 worker。 */
 const TURN_TIMEOUT = '15m';
 
+/**
+ * 每轮结束后保持热机、等下一条消息的秒数（SDK 默认 30）。过了这段，Trigger.dev Cloud 会把 run 挂起，
+ * 下一条消息要先从检查点恢复，线上实测约 10 秒。热机期间按机器计费并占一个并发名额，见 D-13。
+ */
+const IDLE_TIMEOUT_SECONDS = 300;
+
+/** Worker 建会话时触发的预热 run 等第一条消息的热机秒数；API 不限制调用方，不跟着放大到 5 分钟（D-12）。 */
+const PRELOAD_IDLE_TIMEOUT_SECONDS = 30;
+
+/**
+ * AI SDK 7 的模型调用 span 由 `@ai-sdk/otel` 产生：注册后每一步模型调用都是 run trace 里的一个 span，
+ * 带首字时间与 token 数，也会记录提示词与输出。静态导入才会被打进部署包；chat.agent 启动时发现已注册，不会再注册一次。
+ */
+registerTelemetry(new OpenTelemetry());
+
 function turnTools(clientData: AgentClientData | undefined) {
   const draft = createDraftStore(requireClientData(clientData).model);
   return bindTools(factories, { draft, newId: () => crypto.randomUUID() });
@@ -31,6 +47,8 @@ function turnTools(clientData: AgentClientData | undefined) {
 export const modelDesignerAgent = chat.withClientData({ schema: agentClientData }).agent({
   id: definition.name,
   turnTimeout: TURN_TIMEOUT,
+  idleTimeoutInSeconds: IDLE_TIMEOUT_SECONDS,
+  preloadIdleTimeoutInSeconds: PRELOAD_IDLE_TIMEOUT_SECONDS,
   tools: ({ clientData }) => turnTools(clientData),
   prepareMessages: ({ messages, clientData, reason }) =>
     reason === 'run' ? injectBeforeLastUser(messages, readbackBlock(requireClientData(clientData))) : messages,

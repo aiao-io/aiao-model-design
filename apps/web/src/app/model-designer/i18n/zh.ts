@@ -244,6 +244,7 @@ export const ZH_TRANSLATIONS: ModelDesignerTranslations = {
     copiedMessage: '已复制',
     scrollToBottom: '滚动到底部',
     thinking: '思考中…',
+    reasoning: '思考过程',
     toolRunning: '正在{tool}…',
     toolsDone: '已完成 {count} 项操作',
     toolsRejected: '{count} 项未通过校验',

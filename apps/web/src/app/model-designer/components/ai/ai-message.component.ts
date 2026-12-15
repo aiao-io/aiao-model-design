@@ -13,6 +13,7 @@ import { MODEL_DESIGNER_TRANSLATIONS } from '../../i18n/translations';
 import type { ChatAnswer, ChatMessageBlock, ChatMessageItem } from './ai-chat.types';
 import { fillTemplate } from './ai-format';
 import { renderAiMarkdown } from './ai-markdown';
+import { AiReasoningComponent } from './ai-reasoning.component';
 import { AiToolGroupComponent } from './ai-tool-group.component';
 
 /** 渲染用的内容块：正文先转成受限 Markdown HTML。 */
@@ -21,12 +22,12 @@ type RenderedBlock = Exclude<ChatMessageBlock, { kind: 'text' }> | { kind: 'text
 /**
  * AI 消息组件
  *
- * 用户消息是右侧气泡，按原文显示；助手消息不加头像与气泡，按发生顺序排列正文、操作组与提问，
- * 本轮进行中时在末尾写明此刻在做什么。复制按钮常驻，触屏设备也能用。
+ * 用户消息是右侧气泡，按原文显示；助手消息不加头像与气泡，按发生顺序排列思考、正文、操作组与提问，
+ * 本轮进行中时在末尾写明此刻在做什么。复制按钮常驻，触屏设备也能用，只复制正文。
  */
 @Component({
   selector: 'lib-ai-message',
-  imports: [LucideAngularModule, AiToolGroupComponent],
+  imports: [LucideAngularModule, AiReasoningComponent, AiToolGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (isUser()) {
@@ -48,6 +49,9 @@ type RenderedBlock = Exclude<ChatMessageBlock, { kind: 'text' }> | { kind: 'text
       >
         @for (block of blocks(); track block.id) {
           @switch (block.kind) {
+            @case ('reasoning') {
+              <lib-ai-reasoning [streaming]="block.streaming" [text]="block.text" data-block="reasoning" />
+            }
             @case ('text') {
               <div
                 class="ai-message-content text-sm leading-6 break-words"

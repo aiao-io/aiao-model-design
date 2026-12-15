@@ -41,6 +41,15 @@ function isTextPart(part: Part): part is Extract<Part, { type: 'text' }> {
   return part.type === 'text';
 }
 
+function isReasoningPart(part: Part): part is Extract<Part, { type: 'reasoning' }> {
+  return part.type === 'reasoning';
+}
+
+/** 没有字的正文或思考片段：空白片段，或者刚开始流式输出、还没收到字的片段。 */
+function isBlank(part: Part): boolean {
+  return (isTextPart(part) || isReasoningPart(part)) && !part.text.trim();
+}
+
 function outputText(output: unknown): string {
   if (typeof output !== 'object' || output === null) return '';
   const value = output as { ok?: unknown; summary?: unknown; errors?: unknown };
@@ -63,15 +72,25 @@ function question(part: ToolPart): ChatQuestion | undefined {
   return { toolCallId: part.toolCallId, question: input.question, options: input.options, answer };
 }
 
-/** 把一条助手消息的片段按顺序收成块：相邻正文合成一段，相邻的工具调用合成一组。 */
-function blocksOf(message: UIMessage): ChatMessageBlock[] {
+/**
+ * 把一条助手消息的片段按顺序收成块：相邻正文合成一段，相邻思考合成一段，相邻的工具调用合成一组。
+ *
+ * 思考夹在两次工具调用之间时，工具调用分成前后两组，块的顺序与实际发生的顺序一致。
+ */
+function blocksOf(message: UIMessage, isStreaming: boolean): ChatMessageBlock[] {
   const blocks: ChatMessageBlock[] = [];
   for (const part of message.parts) {
     const last = blocks.at(-1);
+    if (isBlank(part)) continue;
     if (isTextPart(part)) {
-      if (!part.text.trim()) continue;
       if (last?.kind === 'text') last.text = `${last.text}\n\n${part.text}`;
       else blocks.push({ kind: 'text', id: `${message.id}-${blocks.length}`, text: part.text });
+    } else if (isReasoningPart(part)) {
+      const streaming = isStreaming && part.state === 'streaming';
+      if (last?.kind === 'reasoning') {
+        last.text = `${last.text}\n\n${part.text}`;
+        last.streaming = streaming;
+      } else blocks.push({ kind: 'reasoning', id: `${message.id}-${blocks.length}`, text: part.text, streaming });
     } else if (isToolPart(part) && toolName(part) === ASK_USER_TOOL) {
       const asked = question(part);
       if (asked) blocks.push({ kind: 'question', id: part.toolCallId, question: asked });
@@ -83,10 +102,10 @@ function blocksOf(message: UIMessage): ChatMessageBlock[] {
   return blocks;
 }
 
-/** 流式消息此刻在做什么：看最后一个有内容的片段。 */
+/** 流式消息此刻在做什么：看最后一个有内容的片段；正文或思考正在输出时，内容块本身就是进度。 */
 function activityOf(message: UIMessage): ChatActivity | undefined {
-  const last = message.parts.findLast(part => part.type !== 'step-start' && !(isTextPart(part) && !part.text.trim()));
-  if (last && isTextPart(last) && last.state === 'streaming') return undefined;
+  const last = message.parts.findLast(part => part.type !== 'step-start' && !isBlank(part));
+  if (last && (isTextPart(last) || isReasoningPart(last)) && last.state === 'streaming') return undefined;
   if (last && isToolPart(last) && toolName(last) !== ASK_USER_TOOL && toolCard(last).state === 'running') {
     return { kind: 'tool', name: toolName(last) };
   }
@@ -108,14 +127,14 @@ function toItem(message: UIMessage, isStreaming: boolean): ChatMessageItem {
     isStreaming
   };
   if (item.role === 'user') return item;
-  item.blocks = blocksOf(message);
+  item.blocks = blocksOf(message, isStreaming);
   if (isStreaming) item.activity = activityOf(message);
   return item;
 }
 
 /**
- * 把会话的 UI 消息映射为面板的消息项：助手消息按发生顺序分成正文、工具操作组与提问，
- * 正文另合并成一份 Markdown 供复制。
+ * 把会话的 UI 消息映射为面板的消息项：助手消息按发生顺序分成思考、正文、工具操作组与提问，
+ * 正文另合并成一份 Markdown 供复制（不含思考）。
  *
  * 生成中且助手还没开口时，补一条空的流式助手消息作为「思考中」的占位。
  */

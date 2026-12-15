@@ -34,8 +34,8 @@ Worker 接口：
 ## 智能体
 
 - [model-designer.md](apps/agent/src/model-designer.md)：frontmatter 声明名称、默认模型（`deepseek:deepseek-flash`）与工具清单，正文是系统提示词。清单里有未注册的工具时启动即失败。
-- [tools/](apps/agent/src/tools/index.ts)：一工具一文件。工具只收名称、不收 UUID；新对象的 ID 由工具生成，`link_entities` 一次创建两端关系，删除实体时清理指向它的关系。
-- [chat.ts](apps/agent/src/chat.ts)：每轮用浏览器快照新建草稿并绑定工具，在最新用户消息之前注入 `<model_state>` 与 `<since_your_last_turn>` 回读块。
+- [tools/](apps/agent/src/tools/index.ts)：一工具一文件。工具只收名称、不收 UUID；新对象的 ID 由工具生成，`link_entities` 一次创建两端关系，删除实体时清理指向它的关系。修改成功后再校验整个模型，把这次修改带来的新问题附在结果末尾，模型当场修，收尾不再单独调用 `validate_model`。
+- [chat.ts](apps/agent/src/chat.ts)：每轮用浏览器快照新建草稿并绑定工具，在最新用户消息之前注入 `<model_state>` 与 `<since_your_last_turn>` 回读块。每轮结束后 run 热机 5 分钟（Worker 建会话触发的预热 run 只热机 30 秒）；模型调用经 `@ai-sdk/otel` 记成 run trace 里的 span。取舍见 [D-13](requirements/decisions.md#d-13对话提速的取舍)。
 - 模型：`AGENT_MODEL` 覆盖默认模型，支持 `deepseek:<model>`（`DEEPSEEK_API_KEY`，可选 `DEEPSEEK_BASE_URL`）与 `anthropic:<model>`（`ANTHROPIC_API_KEY`，可选 `ANTHROPIC_BASE_URL`）。
 
 ## 本地运行
@@ -106,7 +106,7 @@ pnpm nx run aiao-model-design:trigger-down
 
 只改前端、不需要 AI 时用 `pnpm nx serve aiao-model-design-web`（<http://localhost:4200>，不需要 Docker）；开发代理默认把 `/api/**` 交给 `http://127.0.0.1:8788`，可用 `MODEL_DESIGN_API_URL` 指定其他 Worker 地址。迁移预览配置使用 4201 端口：`pnpm nx run aiao-model-design-web:serve:migration`。
 
-不接 Worker 与 Trigger.dev 也能走完 AI 面板的流程：`pnpm nx run aiao-model-design-web:serve:agent-fixture`（<http://localhost:4430>）用 `src/e2e-fixture/` 的脚本化智能体替换网关与会话传输，按消息里的关键词回放写好的回复——「博客」建三个实体、「订单」先提问、「失败」中途报错、「慢」是一段长回复，其余问题按当前模型回答。在浏览器控制台执行 `localStorage.setItem("md-agent-fixture", "unconfigured")`（或 `unavailable`）后刷新，可看 AI 入口不可用的两种状态；`md-agent-fixture-speed` 调回复快慢（默认 1，越大越慢）。这个构建（`build-agent-fixture`）只用于浏览器测试与本地预览，从不部署。
+不接 Worker 与 Trigger.dev 也能走完 AI 面板的流程：`pnpm nx run aiao-model-design-web:serve:agent-fixture`（<http://localhost:4430>）用 `src/e2e-fixture/` 的脚本化智能体替换网关与会话传输，按消息里的关键词回放写好的回复——「博客」先思考再建三个实体、「订单」先提问、「失败」中途报错、「慢」是一段长回复，其余问题按当前模型回答。在浏览器控制台执行 `localStorage.setItem("md-agent-fixture", "unconfigured")`（或 `unavailable`）后刷新，可看 AI 入口不可用的两种状态；`md-agent-fixture-speed` 调回复快慢（默认 1，越大越慢）。这个构建（`build-agent-fixture`）只用于浏览器测试与本地预览，从不部署。
 
 按生产形态在本地预览（Worker 托管 web 的构建产物，智能体走 `.dev.vars` 里配置的 Trigger.dev 实例）：
 
@@ -152,6 +152,8 @@ pnpm nx run aiao-model-design-agent:deploy -- --profile default
 `trigger deploy` 不指定环境时部署到 Production。不要在 `--` 后写 `--env`：它与 Nx `run-commands` 自己的 `env` 选项重名，Nx 会报 `Property 'env' does not match the schema`。`AGENT_MODEL` 必须写成 `provider:model`（如 `deepseek:deepseek-flash`），缺少 `provider:` 时每一轮都会在解析模型时抛错。
 
 部署后 `trigger projects list --profile default` 里该项目的 Production 一栏应有版本号，不能是 `Not deployed`：没有部署版本时，会话创建的 run 没有地方执行。
+
+Cloud 上每轮结束后 run 热机 5 分钟，之后挂起；挂起后的下一条消息要先等检查点恢复（2026-12-16 实测约 10 秒）。热机期间按机器计费、占一个并发名额，取舍见 [D-13](requirements/decisions.md#d-13对话提速的取舍)。每次模型调用在 run 的 trace 里是单独的 span（`@ai-sdk/otel`），带首字时间与 token 数，也记录提示词与输出；查一轮慢在哪里，先看 trace。
 
 ### Worker（Cloudflare）
 
