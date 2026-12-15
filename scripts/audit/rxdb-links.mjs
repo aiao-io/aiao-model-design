@@ -5,12 +5,15 @@
  *
  * 链接用 GFM 解析器提取，不用手写正则切 Markdown：GitHub 会渲染成链接的写法，门禁就查到同样的链接。
  *   - `link` / `image` / `definition` 节点：行内链接、图片、引用式定义、`<…>` 自动链接直接取 `url`；
- *   - GFM 的裸 URL 自动链接也是 `link` 节点，但 GFM 会把紧跟的全角标点、中文正文乃至下一个 URL 一并算进去，
- *     所以对它的源文本改用下面的文本规则；
+ *   - GFM 的裸 URL / www 自动链接也是 `link` 节点。GitHub 渲染时要遇到空白或 `<` 才结束，紧跟在后面的全角标点、
+ *     中文正文都会并进 href（fixtures/github-autolink-render.json 是 gh api markdown 的实测）。所以对它的源文本：
+ *     在每个 URL 起点切开（被吞进同一个 href 的第二个 URL 单独检查），遇到空白或 `<` 结束，再去掉结尾的 ASCII 标点；
+ *     切出来的 rxdb URL 还带着非 ASCII 尾巴，就是 GitHub 上的坏链接，报出来并提示怎么改；
  *   - `html` 节点取 `href` / `src` 属性；
  *   - `code` / `inlineCode` 节点与 frontmatter 的字符串值不会渲染成链接，同样按文本规则补扫。
- * 文本规则：在每个 github.com / raw.githubusercontent.com 起点（协议、`//`、`www.` 可选）开始，遇到空白、任何非 ASCII
- * 字符、`<`、`>`、引号、反引号或下一个 URL 的起点就截止，再去掉结尾的 ASCII 标点（`)`、`]` 按括号配平）。
+ * 文本规则（代码与 frontmatter，不会被渲染成链接）：在每个 github.com / raw.githubusercontent.com 起点（协议、`//`、
+ * `www.` 可选）开始，遇到空白、任何非 ASCII 字符、`<`、`>`、引号、反引号或下一个 URL 的起点就截止，再去掉结尾的
+ * ASCII 标点（`)`、`]` 按括号配平）。
  *
  * 判定统一用 `new URL()`：协议相对的 `//…` 按 https 补全，host 转小写、`www.` 视为同一 host，分类看归一化后的
  * `pathname`（`pull/275/../../blob/main/a.md`、`%2e%2e` 这类伪装会还原成真正指向的文件），路径前两段（不区分大小写）
@@ -59,16 +62,24 @@ function trimUrlTail(url) {
   }
 }
 
-/** 按文本规则取出全部 github URL，返回 `{ raw, index }`（index 是在 text 里的位置）。 */
-function textUrls(text) {
+/** 从每个 github URL 起点切到 `stop` 命中的字符或下一个起点，去掉结尾标点，返回 `{ raw, index }`。 */
+function splitUrls(text, stop) {
   const starts = [...text.matchAll(TEXT_URL_START)].map(match => match.index);
   return starts.map((start, i) => {
     const limit = starts[i + 1] ?? text.length;
     let end = start;
-    while (end < limit && !TEXT_URL_STOP.test(text[end])) end++;
+    while (end < limit && !stop.test(text[end])) end++;
     return { raw: trimUrlTail(text.slice(start, end)), index: start };
   });
 }
+
+/** 文本规则：代码与 frontmatter 里的 URL，遇到空白、非 ASCII、尖括号、引号、反引号截止。 */
+const textUrls = text => splitUrls(text, TEXT_URL_STOP);
+
+/** 自动链接规则：照 GitHub 的渲染，只在空白或 `<` 处结束，非 ASCII 字符留在 URL 里。 */
+const autolinkUrls = text => splitUrls(text, /[\s<]/);
+
+const NON_ASCII = /[^\0-\x7f]/;
 
 /**
  * 判定一个 URL。不是 aiao-io/rxdb 的返回 null。
@@ -134,7 +145,7 @@ function candidateUrls(text) {
     if (start === undefined) return;
     const source = body.slice(start, node.position.end.offset);
     if (node.type === 'link' && !/^[[<]/.test(source))
-      for (const { raw, index } of textUrls(source)) found.push({ raw, offset: start + index });
+      for (const { raw, index } of autolinkUrls(source)) found.push({ raw, offset: start + index, autolink: true });
     else if (['link', 'image', 'definition'].includes(node.type)) found.push({ raw: node.url, offset: start });
     else if (node.type === 'html')
       for (const match of node.value.matchAll(HTML_URL_ATTRIBUTE))
@@ -149,7 +160,26 @@ function candidateUrls(text) {
 }
 
 /**
- * 找出文档里没钉登记提交的 rxdb 文件链接与无法识别的 rxdb 链接。
+ * 裸 URL / www 自动链接切出来的 URL（每个 URL 起点各一条，带着 GitHub 会并进 href 的非 ASCII 尾巴）。
+ *
+ * @param {string} markdown Markdown 正文
+ * @returns {{ raw: string, offset: number }[]}
+ */
+export function autolinkCandidates(markdown) {
+  return candidateUrls(markdown)
+    .found.filter(item => item.autolink)
+    .map(({ raw, offset }) => ({ raw, offset }));
+}
+
+/** 判定一条候选：自动链接带着非 ASCII 尾巴、且确实是 rxdb 链接时判成坏链接。 */
+function verdict({ raw, autolink }, rxdbCommits) {
+  if (!autolink || !NON_ASCII.test(raw)) return classifyRxdbUrl(raw, rxdbCommits);
+  const head = trimUrlTail(raw.slice(0, raw.search(NON_ASCII)));
+  return classifyRxdbUrl(head, rxdbCommits) === null ? null : 'broken';
+}
+
+/**
+ * 找出文档里没钉登记提交的 rxdb 文件链接、无法识别的 rxdb 链接，以及 GitHub 上会渲染成坏链接的 rxdb 裸 URL。
  *
  * @param {{ rel: string, text: string }} doc 文档（rel 用于报错）
  * @param {string[]} rxdbCommits 登记过的 rxdb 固定提交
@@ -160,9 +190,14 @@ export function rxdbLinkProblems(doc, rxdbCommits) {
   if (invalidFrontmatter) return [`${doc.rel}:1: frontmatter 无法解析为 YAML，其中的 rxdb 链接无法检查`];
   return found
     .sort((a, b) => a.offset - b.offset)
-    .flatMap(({ raw, offset }) => {
-      const kind = classifyRxdbUrl(raw, rxdbCommits);
+    .flatMap(item => {
+      const { raw, offset } = item;
+      const kind = verdict(item, rxdbCommits);
       const where = `${doc.rel}:${lineAt(doc.text, offset)}`;
+      if (kind === 'broken')
+        return [
+          `${where}: 坏链接（在 URL 后加空格，或改用 <…> / [文字](URL) 写法）：GitHub 会把紧跟在 URL 后面的非 ASCII 字符一起渲染进链接 → ${raw}`
+        ];
       if (kind === 'unpinned') return [`${where}: 指向 aiao-io/rxdb 的文件链接必须钉登记过的固定提交 → ${raw}`];
       if (kind === 'unknown')
         return [

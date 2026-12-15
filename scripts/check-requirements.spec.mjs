@@ -227,7 +227,7 @@ const [REGISTERED] = RXDB_COMMITS;
 
 /**
  * 往 fixture 的某个文档末尾追加几行（README 原有 3 行，追加内容从第 5 行起），返回该文档的 rxdb 报错，
- * 简写成 `行号 unpinned|unknown URL`。
+ * 简写成 `行号 unpinned|unknown|broken URL`。
  */
 async function rxdbFindings(t, lines, { file = 'README.md', whole = false } = {}) {
   const options = await fixture(t);
@@ -235,8 +235,9 @@ async function rxdbFindings(t, lines, { file = 'README.md', whole = false } = {}
   else await options.edit(file, text => `${text}\n${lines.join('\n')}\n`);
   const prefix = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return (await checkRequirements(options)).errors.flatMap(error => {
-    const match = new RegExp(`^${prefix}:(\\d+): (指向|无法识别).*?→ (.*)$`).exec(error);
-    return match ? [`${match[1]} ${match[2] === '指向' ? 'unpinned' : 'unknown'} ${match[3]}`] : [];
+    const match = new RegExp(`^${prefix}:(\\d+): (指向|无法识别|坏链接).*?→ (.*)$`).exec(error);
+    const kind = { 指向: 'unpinned', 无法识别: 'unknown', 坏链接: 'broken' };
+    return match ? [`${match[1]} ${kind[match[2]]} ${match[3]}`] : [];
   });
 }
 
@@ -296,45 +297,85 @@ test('rxdb 的非文件引用放行：仓库根、pull/<N>、issues/<N>、commit
   ]);
 });
 
-test('裸 URL 后面跟的标点、强调符号、CJK 括号引号不算进链接：合法引用不误报', async t => {
+test('裸 URL 结尾的 ASCII 标点与强调符号不算进链接（GitHub 同样去掉），合法引用不误报', async t => {
   const allowed = [
     `见 ${RXDB}/pull/275.`,
     `PR ${RXDB}/pull/275, 已合并`,
     `提交 ${RXDB}/commit/${REGISTERED}.`,
     `目录 ${RXDB}/tree/${REGISTERED}.`,
-    `「${RXDB}/pull/275」`,
-    `【${RXDB}/pull/275】`,
     `**${RXDB}/pull/275**`,
     `_${RXDB}/pull/275_`,
-    `${RXDB}/pull/275！`,
     `${RXDB}/issues/12:`,
-    `（${RXDB}/pull/275）`
+    `${RXDB}/pull/275 后续`
   ];
   assert.deepEqual(await rxdbFindings(t, allowed), []);
+});
+
+test('裸 URL 后面紧跟全角标点或中文：GitHub 会把它们并进 href，按坏链接报错并给出修改提示', async t => {
+  const options = await fixture(t);
+  await options.edit('README.md', text => `${text}\n见 ${RXDB}/pull/275，已合并到 main\n`);
+  assert.deepEqual(
+    (await checkRequirements(options)).errors.filter(error => error.startsWith('README.md:')),
+    [
+      `README.md:5: 坏链接（在 URL 后加空格，或改用 <…> / [文字](URL) 写法）：GitHub 会把紧跟在 URL 后面的非 ASCII 字符一起渲染进链接 → ${RXDB}/pull/275，已合并到`
+    ]
+  );
+  assert.deepEqual(
+    await rxdbFindings(t, [
+      `「${RXDB}/pull/275」`,
+      `【${RXDB}/pull/275】`,
+      `${RXDB}/pull/275！`,
+      `（${RXDB}/pull/275）`,
+      `见“${RXDB}/pull/275”`,
+      `www.github.com/aiao-io/rxdb/pull/3，已合并`
+    ]),
+    [
+      `5 broken ${RXDB}/pull/275」`,
+      `6 broken ${RXDB}/pull/275】`,
+      `7 broken ${RXDB}/pull/275！`,
+      `8 broken ${RXDB}/pull/275）`,
+      `9 broken ${RXDB}/pull/275”`,
+      '10 broken www.github.com/aiao-io/rxdb/pull/3，已合并'
+    ]
+  );
 });
 
 test('报错里显示的 URL 就是参与判定的那个', async t => {
-  assert.deepEqual(await rxdbFindings(t, [`见 _${RXDB}/blob/main/README.md_。`]), [
-    `5 unpinned ${RXDB}/blob/main/README.md`
-  ]);
+  assert.deepEqual(
+    await rxdbFindings(t, [`见 _${RXDB}/blob/main/README.md_ 。`, `见 _${RXDB}/blob/main/README.md_。`]),
+    [`5 unpinned ${RXDB}/blob/main/README.md`, `6 broken ${RXDB}/blob/main/README.md_。`]
+  );
 });
 
-test('中文行文里 URL 后面紧跟全角标点和正文：在第一个非 ASCII 字符处截断，不误报', async t => {
-  const allowed = [
-    `${RXDB}/pull/275，已合并到 main`,
-    `${RXDB}/pull/275。后续再看`,
-    `目录 ${RXDB}/tree/${REGISTERED}，里面有实现`,
-    `提交 ${RXDB}/commit/${REGISTERED}、${RXDB}/pull/275 都已合并`,
-    `见“${RXDB}/pull/275”`,
-    `见‘${RXDB}/pull/276’`,
-    `（${RXDB}/pull/275）里讨论过`,
-    `「${RXDB}/pull/275」中提到`,
-    `${RXDB}/issues/12：已关闭`,
-    `文件 ${RXDB}/blob/${REGISTERED}/docs/a_(b).md 与 [链接](${RXDB}/blob/${REGISTERED}/docs/a_(b).md)`,
-    `下划线结尾的文件名 ${RXDB}/blob/${REGISTERED}/foo_.md`,
-    `不是本仓库：${RXDB}-test/blob/main/x.md、${RXDB}.git`
-  ];
-  assert.deepEqual(await rxdbFindings(t, allowed), []);
+test('中文行文里 URL 后面紧跟全角标点和正文：照 GitHub 的渲染按坏链接报，其余写法不误报', async t => {
+  assert.deepEqual(
+    await rxdbFindings(t, [
+      `${RXDB}/pull/275，已合并到 main`,
+      `${RXDB}/pull/275。后续再看`,
+      `目录 ${RXDB}/tree/${REGISTERED}，里面有实现`,
+      `（${RXDB}/pull/275）里讨论过`,
+      `「${RXDB}/pull/275」中提到`,
+      `${RXDB}/issues/12：已关闭`
+    ]),
+    [
+      `5 broken ${RXDB}/pull/275，已合并到`,
+      `6 broken ${RXDB}/pull/275。后续再看`,
+      `7 broken ${RXDB}/tree/${REGISTERED}，里面有实现`,
+      `8 broken ${RXDB}/pull/275）里讨论过`,
+      `9 broken ${RXDB}/pull/275」中提到`,
+      `10 broken ${RXDB}/issues/12：已关闭`
+    ]
+  );
+  assert.deepEqual(
+    await rxdbFindings(t, [
+      `文件 ${RXDB}/blob/${REGISTERED}/docs/a_(b).md 与 [链接](${RXDB}/blob/${REGISTERED}/docs/a_(b).md)`,
+      `下划线结尾的文件名 ${RXDB}/blob/${REGISTERED}/foo_.md`,
+      `不是本仓库：${RXDB}-test/blob/main/x.md、${RXDB}.git`,
+      `[链接](${RXDB}/pull/275)，已合并到 main`,
+      `<${RXDB}/pull/275>，已合并到 main`
+    ]),
+    []
+  );
 });
 
 test('两个 URL 用全角标点相连时逐个检查：第二个没钉 SHA 也要报出来', async t => {
@@ -343,7 +384,12 @@ test('两个 URL 用全角标点相连时逐个检查：第二个没钉 SHA 也�
       `参考 ${RXDB}/blob/${REGISTERED}/a.md，${RXDB}/blob/main/b.md`,
       `参考 ${RXDB}/blob/${REGISTERED}/a.md、${RXDB}/tree/main`
     ]),
-    [`5 unpinned ${RXDB}/blob/main/b.md`, `6 unpinned ${RXDB}/tree/main`]
+    [
+      `5 broken ${RXDB}/blob/${REGISTERED}/a.md，`,
+      `5 unpinned ${RXDB}/blob/main/b.md`,
+      `6 broken ${RXDB}/blob/${REGISTERED}/a.md、`,
+      `6 unpinned ${RXDB}/tree/main`
+    ]
   );
 });
 
@@ -383,14 +429,14 @@ test('YAML 单引号列表（代码块里）与仓库根后面紧跟另一个链
   assert.deepEqual(await rxdbFindings(t, [`${RXDB}[b](${RXDB}/blob/main/x)`]), [`5 unpinned ${RXDB}/blob/main/x`]);
 });
 
-test('两个合法的 pull 链接挨在一起不误报', async t => {
+test('两个合法的 pull 链接挨在一起：markdown 链接与 ASCII 逗号相连不误报，全角顿号相连按坏链接报', async t => {
   assert.deepEqual(
     await rxdbFindings(t, [
       `[a](${RXDB}/pull/1)[b](${RXDB}/pull/2)`,
       `${RXDB}/pull/1,${RXDB}/pull/2`,
       `${RXDB}/pull/1、${RXDB}/pull/2`
     ]),
-    []
+    [`7 broken ${RXDB}/pull/1、`]
   );
 });
 
