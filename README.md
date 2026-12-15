@@ -223,6 +223,23 @@ pnpm nx graph
 pnpm nx run-many -t lint test build
 ```
 
+### 从 rxdb 继承的通用门禁
+
+拆分后从 aiao-io/rxdb main（`bc30421`）搬来、按本仓库裁剪的通用基建：
+
+| 内容                              | 在哪                                                                                                            | 怎么跑                                                                            |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| PR 标题 Conventional Commits 检查 | `scripts/commit-lint.mjs`、`scripts/commit-convention.mjs`（type / scope 清单，scope 可省略）                   | CI main job，只在 pull_request 上；标题经 `env` 传参                              |
+| 第三方 action 钉 SHA              | `scripts/audit/workflow-action-pins.mjs`，扫 `.github` 下全部 workflow 与复合 action                            | `pnpm nx run aiao-model-design:audit-action-pins`                                 |
+| 汇总 `gate` job                   | `ci.yml` 的 `gate` needs 全部 job、`if: always()`；`scripts/ci/workflow-gate.mjs` 校验 needs 与断言覆盖全部 job | `pnpm nx run aiao-model-design:audit-ci-gate`；分支保护只需把 `gate` 设成必需检查 |
+| Nx 项目图校验                     | CI main job 第一步 `pnpm exec nx show projects`                                                                 | —                                                                                 |
+| 以上脚本的单测                    | `scripts/commit-lint.spec.mjs` 等                                                                               | `pnpm nx run aiao-model-design:scripts-test`                                      |
+| CodeQL / Dependency review        | `.github/workflows/codeql.yml`（actions + javascript-typescript）、`dependency-review.yml`                      | PR 与 main；不挂在 gate 上                                                        |
+| PR 与 issue 模板                  | `.github/PULL_REQUEST_TEMPLATE.md`、`.github/ISSUE_TEMPLATE/`                                                   | —                                                                                 |
+| 需求模板                          | `requirements/` 下四份 `*.template.md`，需求门禁要求它们齐全并按 `MODEL` 实例化                                 | `requirements-check`                                                              |
+
+没接进来的：rxdb 的 workspace patch 门禁（`audit:workspace-patches`）。它防的是「补丁不随 npm 包发出，补丁却覆盖了可发布包的运行时依赖」；本仓库没有可发布包（`packages/model-ops` 是 private），唯一的补丁 `typescript@6.0.3` 只作用于本仓库自己的类型检查与构建，补丁效果就在产物里，这道门禁没有可检查的对象。
+
 ### 拆分后的已知问题（English）
 
 Resolved on `chore/deps-0.0.29-ci`:

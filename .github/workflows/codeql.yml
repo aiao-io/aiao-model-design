@@ -1,0 +1,99 @@
+name: CodeQL
+
+# 静态安全扫描，照 aiao-io/rxdb 的 codeql.yml 写法。与 ci.yml 解耦：不挂在 gate 上，不拖慢合并；
+# 结果进 Security → Code scanning（工作集见 requirements/code-scanning/）。仓库是公开的，Code scanning 免费，
+# 且没开 default setup（`gh api repos/aiao-io/aiao-model-design/code-scanning/default-setup` 为 not-configured），
+# 所以用这份 advanced workflow 上传。
+#
+#   actions               扫 workflow 与 composite action 本身（例如 PR 标题必须走 env 传参，不能插值进 shell）。
+#   javascript-typescript 扫 apps/ 与 packages/ 的源码：web 跑在用户浏览器里，api 是公网 Worker，agent 跑模型工具。
+#
+# 本仓库没有 Rust 或其他编译型语言，build-mode 都是 none。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.cjs'
+      - '**/*.cts'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.mjs'
+      - '**/*.mts'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.html'
+      - 'package.json'
+      - '**/package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/actions/**'
+      - '.github/workflows/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - '**/*.cjs'
+      - '**/*.cts'
+      - '**/*.js'
+      - '**/*.jsx'
+      - '**/*.mjs'
+      - '**/*.mts'
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.html'
+      - 'package.json'
+      - '**/package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/actions/**'
+      - '.github/workflows/**'
+  schedule:
+    # 周一 05:47 UTC，避开整点排队。
+    - cron: '47 5 * * 1'
+
+# 默认只读；写权限只给用得上的 job。
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      # 上传 SARIF 结果
+      security-events: write
+      # 读 Actions 的 run 信息来关联结果
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: tree:0
+
+      # 不跑 pnpm install：build-mode 是 none，CodeQL 直接从源码建库；装依赖只会把 node_modules 拉进抽取范围。
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          # 比默认套件多一档精度较低但覆盖更广的 query；噪音大到影响使用时再退回默认。
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+        with:
+          category: /language:${{ matrix.language }}

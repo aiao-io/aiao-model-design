@@ -1,0 +1,41 @@
+name: Dependency review
+
+# PR 里新增或升级依赖时，比对 base 与 head 的依赖图，命中已知漏洞就拦下来（照 aiao-io/rxdb 的写法）。
+# 它补的是 Dependabot 安全更新补不上的那一段：漏洞在「引入的那一刻」就被拦在合并前。
+# 只在 pull_request 上跑：push 到 main 时没有可比的 base。仓库公开，依赖图默认开启，免费使用。
+#
+# 没有 allow-ghsas：rxdb 那边的例外都出自 Taro 小程序与 Postman 生成器的依赖链，本仓库没有。
+# 将来要加例外，照 rxdb 的格式写清引入链、可达面与复查条件。
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - '**/package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'patches/**'
+      - '.github/dependabot.yml'
+      - '.github/workflows/dependency-review.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    name: dependency review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: tree:0
+      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          # high 起拦；moderate 及以下照样列在 PR 摘要里，只是不阻塞。
+          fail-on-severity: high
