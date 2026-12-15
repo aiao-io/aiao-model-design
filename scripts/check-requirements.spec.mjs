@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { checkRequirements } from './check-requirements.mjs';
+import { checkRequirements, PLATFORM_INDEX } from './check-requirements.mjs';
 
 const STORY = 'stories/agent/MODEL-US-101-tools.md';
 const EPIC = 'epics/MODEL-EPIC-001.md';
@@ -85,11 +85,17 @@ owner: jimmy
 `
   );
   await put('roadmap.md', `# 路线\n\n- [MODEL-US-101](${STORY})\n`);
-  const platform = path.join(root, 'requirements/stories/collaboration');
-  await mkdir(platform, { recursive: true });
-  await writeFile(path.join(platform, 'US-301-version-control.md'), '---\nid: US-301\nstatus: Done\n---\n');
-  return { appRoot, workspaceRoot: root, put, edit };
+  // 平台故事留在 aiao-io/rxdb；本仓库只镜像一份 ID 索引（见 requirements/external/README.md）
+  const platformIndex = path.join(root, 'rxdb-platform-stories.json');
+  const story301 = 'requirements/stories/collaboration/US-301-version-control.md';
+  await writeFile(
+    platformIndex,
+    JSON.stringify([{ id: 'US-301', title: '版本控制', path: story301, url: `${RXDB_BLOB}/${story301}` }])
+  );
+  return { appRoot, platformIndex, put, edit };
 }
+
+const RXDB_BLOB = 'https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35';
 
 test('当前应用需求目录通过结构门禁', async () => {
   assert.deepEqual((await checkRequirements()).errors, []);
@@ -112,4 +118,25 @@ test('其他应用前缀的史诗被拒绝', async t => {
   const options = await fixture(t);
   await options.edit(EPIC, text => text.replace('id: MODEL-EPIC-001', 'id: ADMIN-EPIC-001'));
   assert.match((await checkRequirements(options)).errors.join('\n'), /epic id 格式无效/);
+});
+
+test('capabilities 引用镜像索引里没有的平台故事被拒绝', async t => {
+  const options = await fixture(t);
+  await options.edit(STORY, text => text.replace('capabilities: [rxdb:US-301]', 'capabilities: [rxdb:US-999]'));
+  assert.match(
+    (await checkRequirements(options)).errors.join('\n'),
+    /capabilities rxdb:US-999 必须引用存在的 rxdb:US-XXX 平台故事/
+  );
+});
+
+test('平台故事镜像索引的每一条都指向 rxdb 固定提交里的故事文件', async () => {
+  const entries = JSON.parse(await readFile(PLATFORM_INDEX, 'utf8'));
+  assert.ok(entries.length > 0);
+  assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
+  for (const entry of entries) {
+    assert.match(entry.id, /^US-\d+$/);
+    assert.ok(entry.title, `${entry.id} 缺少标题`);
+    assert.match(entry.path, new RegExp(`^requirements/stories/(?:[\\w-]+/)*${entry.id}-[^/]+\\.md$`));
+    assert.equal(entry.url, `${RXDB_BLOB}/${entry.path}`);
+  }
 });

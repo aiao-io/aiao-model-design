@@ -71,7 +71,7 @@ export class DesignerStateService {
   readonly lastError = signal<string | null>(null);
 
   /**
-   * 任一活查询失败时的消息（[缺陷台账 #21](../../../../requirements/known-defects.md)）。
+   * 任一活查询失败时的消息。
    *
    * `useFindAll` 的错误回调是 `error: setFailure`——按 RxJS 语义**订阅就此终止**。
    * 于是列表永远停在最后一帧：数据在库里、界面停在旧数量、只有刷新能恢复。
@@ -99,7 +99,7 @@ export class DesignerStateService {
    * 横幅是否可关闭。
    *
    * 活查询失败**不可关闭**——订阅已经终止，关掉横幅只会把一个永久故障藏起来，
-   * 而用户看到的仍是一个不再更新的列表。这正是 #21 之所以难查的原因。
+   * 而用户看到的仍是一个不再更新的列表。这正是活查询失败难以察觉的原因。
    */
   readonly bannerDismissible = computed(() => this.queryError() === null);
 

@@ -26,7 +26,7 @@ export class DesignRelationService {
   readonly #allRelationsRaw = this.#relationsQuery.value;
   readonly #relationsCache = new Map<string, Signal<DesignRelation[]>>();
 
-  /** 活查询失败时的消息（缺陷台账 #21） */
+  /** 活查询失败时的消息 */
   readonly queryError = firstQueryError([this.#relationsQuery]);
 
   /** 当前模型设计下的所有关系（过滤了不属于当前设计的实体） */

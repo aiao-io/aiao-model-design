@@ -3,7 +3,6 @@
     "allowJs": true,
     "allowSyntheticDefaultImports": true,
     "composite": true,
-    "customConditions": ["@aiao/source"],
     "declaration": true,
     "declarationMap": true,
     "emitDeclarationOnly": true,
@@ -22,16 +21,7 @@
     "noUnusedLocals": true,
     "paths": {
       "@aiao-model-design/model-ops": ["./packages/model-ops/src/index.ts"],
-      "@aiao-model-design/model-ops/testing": ["./packages/model-ops/src/testing.ts"],
-      "@aiao/rxdb-plugin-storage/devtools-desktop": [
-        "./packages/rxdb-plugin-storage/src/devtools-desktop-filesystem.ts"
-      ],
-      "@aiao/rxdb-plugin-storage/devtools-desktop-snapshot": [
-        "./packages/rxdb-plugin-storage/src/devtools-desktop-snapshot.ts"
-      ],
-      "@aiao/rxdb-plugin-working-tree/testing": [
-        "./packages/rxdb-plugin-working-tree/src/working-tree/testing/index.ts"
-      ]
+      "@aiao-model-design/model-ops/testing": ["./packages/model-ops/src/testing.ts"]
     },
     "resolveJsonModule": true,
     "skipDefaultLibCheck": true,

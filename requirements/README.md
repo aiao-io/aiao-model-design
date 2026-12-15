@@ -36,7 +36,7 @@
 
 ## 平台与应用
 
-rxdb 仓库根的 [requirements](https://github.com/aiao-io/rxdb/blob/main/requirements/README.md) 管可复用的平台能力，本目录管模型设计器的产品需求与集成，管理规则沿用 [app-template](https://github.com/aiao-io/rxdb/blob/main/requirements/app-template/README.md)。故事用 `capabilities: [rxdb:US-301]` 引用平台能力，应用内的前置写 `dependsOn`，不复制平台故事，也不继承平台故事的完成状态。
+rxdb 仓库根的 [requirements](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/README.md) 管可复用的平台能力，本目录管模型设计器的产品需求与集成，管理规则沿用 [app-template](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/app-template/README.md)。故事用 `capabilities: [rxdb:US-301]` 引用平台能力，应用内的前置写 `dependsOn`，不复制平台故事，也不继承平台故事的完成状态。
 
 产品结构、启动与部署命令见[产品 README](../README.md)，目录边界与依赖方向见 [AGENTS.md](../AGENTS.md)。结构门禁只证明文档一致，不能代替浏览器操作、真实 Trigger.dev 实例或真实模型的验收。
 

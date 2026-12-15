@@ -70,12 +70,8 @@ export async function recoverLocalAgentConfig({
   if (!localTriggerUrl(vars.TRIGGER_API_URL?.trim())) return { status: 'not-local' };
 
   const projectRef = configuredProjectRef(env, triggerEnvSource);
-  let credentials;
-  try {
-    credentials = await findCredentials();
-  } catch {
-    return { status: 'unavailable' };
-  }
+  // dev-config 依赖 trigger-up，走到这里时本地实例应已就绪；查询失败就是真故障，直接抛出
+  const credentials = await findCredentials();
   const candidates = credentials.filter(
     candidate => DEVELOPMENT_KEY.test(candidate.secretKey) && PROJECT_REF.test(candidate.projectRef)
   );

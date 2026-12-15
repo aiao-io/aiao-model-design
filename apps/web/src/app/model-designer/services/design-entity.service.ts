@@ -64,7 +64,7 @@ export class DesignEntityService {
   });
   readonly #allEntities = this.#entitiesQuery.value;
 
-  /** 活查询失败时的消息；失败即订阅终止，列表会永远停在最后一帧（缺陷台账 #21） */
+  /** 活查询失败时的消息；失败即订阅终止，列表会永远停在最后一帧 */
   readonly queryError = firstQueryError([this.#entitiesQuery]);
 
   /** 当前模型设计下的所有实体（响应式） */

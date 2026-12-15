@@ -29,7 +29,7 @@ export class DesignPropertyService {
   readonly #propertiesCache = new Map<string, Signal<DesignProperty[]>>();
   readonly #childPropertiesCache = new Map<string, Signal<DesignProperty[]>>();
 
-  /** 活查询失败时的消息（缺陷台账 #21） */
+  /** 活查询失败时的消息 */
   readonly queryError = firstQueryError([this.#propertiesQuery]);
 
   /** keyValue 子属性允许的类型 */

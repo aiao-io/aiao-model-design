@@ -1,17 +1,13 @@
-# Docker Compose include keeps Supabase Auth and the local Trigger.dev stack in one product infra entrypoint.
-# supabase-local only starts db/auth/kong; trigger-local starts the included Trigger services with its own Compose project.
-include:
-  - path: ../trigger/webapp-compose.yml
-  - path: ../trigger/worker-compose.yml
-
 # 本地开发专用，由 scripts/supabase/supabase-local.mjs 驱动：pnpm nx run aiao-model-design:supabase-up。
 # 只起登录需要的三项：Postgres、GoTrue（Supabase Auth）与 Kong 网关；端口只绑 127.0.0.1。
 # 端口来自已提交的 ports.env，凭据来自首次运行时生成的私有 .env。
+# 不 include Trigger.dev 的 compose：Compose 会对 include 进来的文件整体插值，那边的必填变量
+# 只在 trigger-up 生成 infra/trigger/.env 之后才有，干净检出上单独起停 Supabase 会直接失败。
 name: aiao-model-design-supabase
 
 services:
   db:
-    image: supabase/postgres:17.6.1.136
+    image: supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00
     restart: unless-stopped
     ports:
       - '127.0.0.1:${DB_PORT:?缺少 ports.env}:5432'
@@ -38,7 +34,7 @@ services:
       start_period: 20s
 
   auth:
-    image: supabase/gotrue:v2.189.0
+    image: supabase/gotrue:v2.189.0@sha256:385184459f57569c54c25209f51f3b2be99ddd7c4ce9e3555b5d3eea8447b7cf
     restart: unless-stopped
     depends_on:
       db:
@@ -68,7 +64,7 @@ services:
       start_period: 10s
 
   kong:
-    image: kong/kong:3.9.3
+    image: kong/kong:3.9.3@sha256:9a2ae6699a2ce0d60592eb176555d3594a22782c20cc6557a61ff3a7e8b559a3
     restart: unless-stopped
     depends_on:
       auth:

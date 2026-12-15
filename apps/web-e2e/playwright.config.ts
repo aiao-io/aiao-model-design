@@ -3,7 +3,6 @@ import { nxE2EPreset } from '@nx/playwright/preset';
 import { defineConfig, devices } from '@playwright/test';
 import { join } from 'node:path';
 
-const isCI = Boolean(process.env['CI']);
 const port = Number(process.env['MODEL_DESIGN_E2E_PORT'] ?? 4420);
 const agentPort = Number(process.env['MODEL_DESIGN_E2E_AGENT_PORT'] ?? port + 1);
 const baseURL = process.env['BASE_URL'] ?? `http://127.0.0.1:${port}`;
@@ -27,17 +26,19 @@ export default defineConfig({
   ...nxE2EPreset('.', { testDir: './src', openHtmlReport: 'never' }),
   fullyParallel: false,
   workers: 1,
-  retries: isCI ? 2 : 0,
-  timeout: isCI ? 60000 : 30000,
+  // 不重试：失败就是失败，靠下面保留的 trace 定位，不让重试掩盖时序问题。
+  // 超时 CI 与本地一致：整套 7 条用例在 GitHub runner 上约 20 秒跑完，没有只在 CI 放宽的理由。
+  retries: 0,
+  timeout: 30000,
   expect: {
-    timeout: isCI ? 10000 : 5000
+    timeout: 5000
   },
   use: {
     baseURL,
     locale: 'zh-CN',
     trace: { mode: 'retain-on-failure', screenshots: false },
-    actionTimeout: isCI ? 15000 : 10000,
-    navigationTimeout: isCI ? 30000 : 15000
+    actionTimeout: 10000,
+    navigationTimeout: 15000
   },
   webServer: [staticWebServer(staticRoot, port, baseURL), staticWebServer(agentRoot, agentPort, agentBaseURL)],
   projects: [

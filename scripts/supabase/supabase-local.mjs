@@ -6,6 +6,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
+import { assertComposeHealthy } from '../dev/compose-health.mjs';
 
 /** 产品根目录，即仓库根。 */
 export const productRoot = resolve(import.meta.dirname, '../..');
@@ -109,10 +110,11 @@ export function run(command, args, { input, env = process.env } = {}) {
 }
 
 /** 用本产品的凭据、端口与 compose 文件执行 docker compose；shell 里的同名变量不参与插值。 */
+const composeBase = ['compose', '--env-file', files.envFile, '--env-file', files.portsFile, '-f', files.composeFile];
+
 async function compose(args, options = {}) {
   const { env } = await localEnvironment();
-  const base = ['compose', '--env-file', files.envFile, '--env-file', files.portsFile, '-f', files.composeFile];
-  return run('docker', [...base, ...args], { ...options, env: { ...process.env, ...env } });
+  return run('docker', [...composeBase, ...args], { ...options, env: { ...process.env, ...env } });
 }
 
 async function up() {
@@ -134,7 +136,14 @@ const ACTIONS = {
     await compose(['down']);
     console.log('已停止本地 Supabase，数据卷保留。');
   },
-  status: () => compose(['ps']),
+  async status() {
+    const { env } = await localEnvironment();
+    await assertComposeHealthy(composeBase, {
+      cwd: productRoot,
+      env: { ...process.env, ...env },
+      services: ['db', 'auth', 'kong']
+    });
+  },
   logs: () => compose(['logs', '--tail', '60']),
   // nx dev 收尾时用 SIGINT/SIGTERM 停掉日志跟随，这是正常结束：docker compose 会以 130/143 退出，或直接被信号结束。
   'logs-follow': () =>

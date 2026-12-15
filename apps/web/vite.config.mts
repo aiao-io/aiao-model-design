@@ -15,7 +15,13 @@ export default defineConfig(({ mode }) => ({
   plugins: [angular({ tsconfig: path.join(import.meta.dirname, 'tsconfig.spec.json') })],
   test: {
     name: 'aiao-model-design-web',
-    server: { deps: { inline: [/@antv\/x6/] } },
+    server: {
+      deps: {
+        // @visactor/vtable-editors 的 ESM 入口（es/index.js）用无扩展名相对导入，Node 原生加载必挂；
+        // 它由 npm 版 @aiao/rxdb-model 引入，所以从 @aiao/rxdb-model(-angular) 起整条链都交给 Vite 转换。
+        inline: [/@antv\/x6/, /@aiao\/rxdb-model/, /@visactor\/vtable-editors/]
+      }
+    },
     watch: false,
     globals: true,
     passWithNoTests: true,

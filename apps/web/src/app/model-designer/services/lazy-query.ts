@@ -17,7 +17,7 @@ import { filter, firstValueFrom, take } from 'rxjs';
  * - `GenericChatSessionService.ensureSession`（重复建会话 + 聊天 0 气泡）
  * - `ModelDesignService.copy` / `rollback`（复制出**空**设计，2026-07-27 e2e 实测）
  *
- * ⚠️ **第四处是另一种形状：首帧之后不再发射**（[缺陷台账 #21](../../../../requirements/known-defects.md)）。
+ * ⚠️ **第四处是另一种形状：首帧之后不再发射**。
  * `useRepositoryQuery` 里活查询的错误回调是 `error: setFailure`——按 RxJS 语义，
  * **`error` 一触发订阅即终止，永不再 `next`**。于是信号冻在旧值：数据在库里、界面停在旧数量、
  * 刷新才恢复。而 `error` 信号本仓 **13 处调用点无一读过**，所以这一切是静默的。
@@ -37,7 +37,7 @@ export type FailableQuery = Pick<LazyQuery<unknown>, 'error'>;
  *
  * 活查询一旦 error，它的订阅就死了，界面会**永远**停在最后一帧——这不是「慢」，
  * 是不会再来了。所以宁可把原始 message 直接透出去，也不要让用户对着一个冻住的
- * 列表猜（[缺陷台账 #21](../../../../requirements/known-defects.md)）。
+ * 列表猜。
  *
  * @param queries 需要监视的查询集合
  * @returns 首个出错查询的消息；全部正常时为 `null`

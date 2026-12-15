@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import { parseEnv } from 'node:util';
 import {
   composeArgs,
+  files,
+  HTPASSWD_IMAGE,
   initializeEnvironment,
   localEnvironment,
   migrateLocalEndpoints,
@@ -70,7 +72,6 @@ test('首次初始化生成本地 Trigger.dev 私有凭据，再次初始化原�
       'S2_PUBLISH_IP',
       'S2_PUBLISH_PORT',
       'SESSION_SECRET',
-      'TRIGGER_IMAGE_TAG',
       'WEBAPP_PUBLISH_IP'
     ].sort()
   );
@@ -131,18 +132,32 @@ test('本地 Trigger.dev 环境要求全部自托管凭据', async t => {
   await assert.rejects(localEnvironment(file), /CLICKHOUSE_PASSWORD/);
 });
 
-test('Compose 固定复用产品 infra 入口并隔离 Trigger 项目', () => {
-  assert.deepEqual(composeArgs(['ps']).slice(0, 9), [
+test('Compose 只用 Trigger.dev 自己的两份 compose 文件，不读 Supabase 的凭据与端口', () => {
+  assert.deepEqual(composeArgs(['ps']), [
     'compose',
     '--project-name',
     'aiao-model-design-trigger',
-    '--env-file',
-    expectPath('infra/supabase/.env'),
-    '--env-file',
-    expectPath('infra/supabase/ports.env'),
     '-f',
-    expectPath('infra/supabase/docker-compose.yml')
+    path.resolve(import.meta.dirname, '../../infra/trigger/webapp-compose.yml'),
+    '-f',
+    path.resolve(import.meta.dirname, '../../infra/trigger/worker-compose.yml'),
+    'ps'
   ]);
+});
+
+test('compose 里按相对路径挂载的宿主文件都在 infra/trigger 下（registry 认证文件由 up 生成）', async () => {
+  const project = path.resolve(import.meta.dirname, '../../infra/trigger');
+  const sources = [];
+  for (const name of ['webapp-compose.yml', 'worker-compose.yml']) {
+    const text = await readFile(path.join(project, name), 'utf8');
+    for (const [, source] of text.matchAll(/^\s+- (\.{1,2}\/[^:]+):/gm)) sources.push(path.resolve(project, source));
+  }
+  assert.ok(sources.length > 0);
+  for (const source of sources) {
+    if (source === files.registryAuthFile) continue;
+    await assert.doesNotReject(readFile(source), `挂载源不存在：${path.relative(project, source)}`);
+  }
+  assert.ok(sources.includes(files.registryAuthFile), 'registry 必须挂载 up 生成的认证文件');
 });
 
 test('解析本地 Development key 查询结果，不打印或改写密钥', () => {
@@ -152,6 +167,151 @@ test('解析本地 Development key 查询结果，不打印或改写密钥', () 
   assert.deepEqual(parseDevelopmentCredentials(''), []);
 });
 
-function expectPath(suffix) {
-  return composeArgs([]).find(value => value.endsWith(suffix));
+/** 取两份 compose 文件里每个服务的 image 原文。 */
+async function serviceImages() {
+  const project = path.resolve(import.meta.dirname, '../../infra/trigger');
+  const images = {};
+  for (const name of ['webapp-compose.yml', 'worker-compose.yml']) {
+    const text = await readFile(path.join(project, name), 'utf8');
+    for (const [, service, image] of text.matchAll(/^ {2}([\w-]+):\n(?: {4}.*\n)*? {4}image: (.+)$/gm))
+      images[service] = image;
+  }
+  return images;
 }
+
+test('Trigger.dev 镜像与 trigger CLI 同版本，并钉 digest', async () => {
+  const agent = JSON.parse(await readFile(path.resolve(import.meta.dirname, '../../apps/agent/package.json'), 'utf8'));
+  const version = agent.devDependencies['trigger.dev'];
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  const images = await serviceImages();
+  assert.match(images.webapp, new RegExp(`^ghcr\\.io/triggerdotdev/trigger\\.dev:v${version}@sha256:[0-9a-f]{64}$`));
+  assert.match(images.supervisor, new RegExp(`^ghcr\\.io/triggerdotdev/supervisor:v${version}@sha256:[0-9a-f]{64}$`));
+});
+
+/**
+ * 完整版本号形式的 tag：至少三段数字（可带 v 前缀、第四段与发行后缀）。
+ * 拒绝 latest / lts 这类通道名，也拒绝 14、7、26.2 这种会随补丁版本移动的别名，以及 14-latest 这类带后缀的别名。
+ */
+const FULL_VERSION_TAG = /^v?\d+\.\d+\.\d+(?:\.\d+)?(?:-[\w.-]+)?$/;
+
+/** 版本号不是三段式的镜像：按它自己的最细版本号校验。 */
+const VERSION_TAG_OVERRIDES = {
+  // PostgreSQL 10 起完整版本号只有「大版本.小版本」两段（14.25），没有第三段。
+  postgres: /^\d+\.\d+$/
+};
+
+/** 上游只发布滚动 tag 的镜像：靠 digest 固定，tag 只说明跟的是哪条线。 */
+const ROLLING_TAG_ALLOWED = {
+  // Tecnativa 从 v0.6.0 起只维护 lts / latest / 3.4 三个 tag，每周重建，版本号 tag 已弃用不再更新。
+  'docker-proxy': 'tecnativa/docker-socket-proxy:3.4'
+};
+
+/**
+ * trigger.dev 上游 hosting/docker/webapp/docker-compose.yml 在各版本里钉的 s2 digest 与 ClickHouse 版本线。
+ * s2 与 ClickHouse 的存储格式跟着 webapp 走，必须随 trigger 组一起手工升级（Dependabot 已忽略它们）。
+ */
+const UPSTREAM_BY_TRIGGER_VERSION = {
+  '4.9.7': {
+    s2: 'sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c',
+    clickhouse: '26.2'
+  }
+};
+
+test('全部镜像都是字面量 tag@digest，tag 是完整版本号（滚动 tag 只限白名单）', async () => {
+  const images = await serviceImages();
+  assert.deepEqual(Object.keys(images).sort(), [
+    'clickhouse',
+    'docker-proxy',
+    'electric',
+    'minio',
+    'postgres',
+    'redis',
+    'registry',
+    's2',
+    's2-init',
+    'supervisor',
+    'webapp'
+  ]);
+  for (const [service, image] of Object.entries(images)) {
+    assert.doesNotMatch(image, /\$\{/, `${service} 的镜像不能再由本地 .env 改写：${image}`);
+    const [, repository, tag] = /^([^\s@]+):([^\s@:]+)@sha256:[0-9a-f]{64}$/.exec(image) ?? [];
+    assert.ok(tag, `${service} 必须钉成 tag@digest：${image}`);
+    if (ROLLING_TAG_ALLOWED[service]) assert.equal(`${repository}:${tag}`, ROLLING_TAG_ALLOWED[service]);
+    else
+      assert.match(
+        tag,
+        VERSION_TAG_OVERRIDES[service] ?? FULL_VERSION_TAG,
+        `${service} 的 tag 不是完整版本号：${image}`
+      );
+  }
+});
+
+test('supervisor 等 webapp 健康后才启动：它读的 worker token 由 webapp 首次启动时写出', async () => {
+  const text = await readFile(path.resolve(import.meta.dirname, '../../infra/trigger/worker-compose.yml'), 'utf8');
+  const supervisor = /^ {2}supervisor:\n((?: {4}.*\n|\n)*)/m.exec(text)[1];
+  assert.match(
+    supervisor,
+    / {4}depends_on:\n {6}docker-proxy:\n {8}condition: service_healthy\n {6}webapp:\n {8}condition: service_healthy\n/
+  );
+});
+
+test('webapp 等 postgres / redis / clickhouse 健康后才启动：它一启动就跑迁移，连不上库会退出并被重启', async () => {
+  const text = await readFile(path.resolve(import.meta.dirname, '../../infra/trigger/webapp-compose.yml'), 'utf8');
+  const webapp = /^ {2}webapp:\n((?: {4}.*\n|\n)*)/m.exec(text)[1];
+  const dependsOn = / {4}depends_on:\n((?: {6}.*\n)*)/
+    .exec(webapp)[1]
+    .split('\n')
+    .filter(line => !/^\s*#/.test(line))
+    .join('\n');
+  assert.equal(
+    dependsOn,
+    [
+      '      postgres:',
+      '        condition: service_healthy',
+      '      redis:',
+      '        condition: service_healthy',
+      '      clickhouse:',
+      '        condition: service_healthy',
+      '      s2:',
+      '        condition: service_started',
+      ''
+    ].join('\n')
+  );
+});
+
+test('生成 registry 认证文件用的 httpd 镜像钉 tag@digest', () => {
+  assert.match(HTPASSWD_IMAGE, /^httpd:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
+});
+
+/** 取 compose 文件里某个服务的整段定义。 */
+async function serviceBlock(file, service) {
+  const text = await readFile(path.resolve(import.meta.dirname, '../../infra/trigger', file), 'utf8');
+  return new RegExp(`^ {2}${service}:\\n((?: {4}.*\\n|\\n)*)`, 'm').exec(text)[1];
+}
+
+test('electric 连的 main 库在 postgres 初始化时就建好，electric 等 postgres 健康后才启动', async () => {
+  const postgres = await serviceBlock('webapp-compose.yml', 'postgres');
+  // main 原本由 webapp 的迁移创建；electric 抢在迁移之前连上就会因 3D000 database "main" does not exist 退出并被重启
+  assert.match(postgres, /^ {6}POSTGRES_DB: main$/m);
+  // 健康检查真的连 main 执行 SELECT 1（库不存在会失败），且走 TCP：初始化阶段的临时实例只听 unix socket。
+  // 不用 pg_isready：它对 3D000（库不存在）也判通过。
+  assert.match(
+    postgres,
+    /test: \['CMD-SHELL', 'PGPASSWORD="\$\$POSTGRES_PASSWORD" psql -h 127\.0\.0\.1 -U postgres -d main -tAc "SELECT 1"'\]/
+  );
+  const electric = await serviceBlock('webapp-compose.yml', 'electric');
+  assert.match(electric, / {4}depends_on:\n {6}postgres:\n {8}condition: service_healthy\n/);
+  assert.match(electric, /@postgres:5432\/main\?/);
+});
+
+test('s2 与 ClickHouse 跟随 trigger CLI 版本：与上游该版本 compose 钉的一致', async () => {
+  const agent = JSON.parse(await readFile(path.resolve(import.meta.dirname, '../../apps/agent/package.json'), 'utf8'));
+  const upstream = UPSTREAM_BY_TRIGGER_VERSION[agent.devDependencies['trigger.dev']];
+  assert.ok(
+    upstream,
+    '升级 trigger.dev 时要把上游该版本的 s2 digest 与 ClickHouse 版本线补进 UPSTREAM_BY_TRIGGER_VERSION'
+  );
+  const images = await serviceImages();
+  assert.ok(images.s2.endsWith(`@${upstream.s2}`), images.s2);
+  assert.ok(images.clickhouse.startsWith(`clickhouse/clickhouse-server:${upstream.clickhouse}.`), images.clickhouse);
+});

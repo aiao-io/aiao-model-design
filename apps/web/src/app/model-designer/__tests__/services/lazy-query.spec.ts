@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { firstQueryError, type FailableQuery } from '../../services/lazy-query';
 
 /**
- * `firstQueryError` 是 [#21](../../../../../requirements/known-defects.md) 的修法核心：
+ * `firstQueryError` 是「活查询出错却无人读取」这个问题的修法核心：
  * 把 `useFindAll` 返回的 `error` 信号读出来。此前本仓 **13 处调用点无一读过它**，
  * 于是活查询 error（订阅就此终止、列表永远冻住）是完全静默的。
  */

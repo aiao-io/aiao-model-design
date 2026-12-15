@@ -77,4 +77,4 @@ capabilities: [rxdb:US-301]
 
 - [D-03](../../decisions.md#d-03本地模型是真相源)
 - [D-08](../../decisions.md#d-08ai-分支的-fork-记录持久化)
-- 平台能力：[US-301 版本控制](https://github.com/aiao-io/rxdb/blob/main/requirements/stories/collaboration/US-301-version-control.md)
+- 平台能力：[US-301 版本控制](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/stories/collaboration/US-301-version-control.md)

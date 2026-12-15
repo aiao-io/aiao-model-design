@@ -4,26 +4,18 @@
   "prefix": "aiao",
   "projectType": "application",
   "sourceRoot": "apps/web/src",
-  "tags": [
-    "scope:model-design",
-    "type:app",
-    "layer:ui"
-  ],
+  "tags": ["scope:model-design", "type:app", "layer:ui"],
   "targets": {
     "build": {
       "executor": "@angular/build:application",
-      "outputs": [
-        "{options.outputPath}"
-      ],
+      "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
       "options": {
         "outputPath": "dist/apps/web",
         "browser": "apps/web/src/main.ts",
         "tsConfig": "apps/web/tsconfig.app.json",
         "inlineStyleLanguage": "scss",
-        "externalDependencies": [
-          "node:http2"
-        ],
+        "externalDependencies": ["node:http2"],
         "allowedCommonJsDependencies": [
           "@google-cloud/precise-date",
           "@jsonhero/path",
@@ -53,9 +45,7 @@
             "output": "sqlite-wasm"
           }
         ],
-        "styles": [
-          "apps/web/src/styles.scss"
-        ]
+        "styles": ["apps/web/src/styles.scss"]
       },
       "configurations": {
         "production": {
@@ -83,14 +73,8 @@
     "build-agent-fixture": {
       "executor": "@angular/build:application",
       "cache": true,
-      "inputs": [
-        "production",
-        "^production",
-        "{projectRoot}/src/e2e-fixture/**/*"
-      ],
-      "outputs": [
-        "{options.outputPath}"
-      ],
+      "inputs": ["production", "^production", "{projectRoot}/src/e2e-fixture/**/*"],
+      "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
       "metadata": {
         "description": "AI 面板浏览器测试与本地预览用的构建：src/app/agent-providers.ts 经 fileReplacements 换成 src/e2e-fixture/ 的脚本化智能体，不连 Worker 与 Trigger.dev；从不部署"
@@ -100,9 +84,7 @@
         "browser": "apps/web/src/main.ts",
         "tsConfig": "apps/web/tsconfig.app.json",
         "inlineStyleLanguage": "scss",
-        "externalDependencies": [
-          "node:http2"
-        ],
+        "externalDependencies": ["node:http2"],
         "allowedCommonJsDependencies": [
           "@google-cloud/precise-date",
           "@jsonhero/path",
@@ -132,9 +114,7 @@
             "output": "sqlite-wasm"
           }
         ],
-        "styles": [
-          "apps/web/src/styles.scss"
-        ],
+        "styles": ["apps/web/src/styles.scss"],
         "fileReplacements": [
           {
             "replace": "apps/web/src/app/agent-providers.ts",
@@ -159,9 +139,7 @@
       "cache": false,
       "dependsOn": [
         {
-          "projects": [
-            "aiao-model-design-api"
-          ],
+          "projects": ["aiao-model-design-api"],
           "target": "dev",
           "waitFor": "ready"
         }
@@ -209,18 +187,14 @@
       "options": {
         "command": "vitest run --config apps/web/vite.config.mts"
       },
-      "dependsOn": [
-        "^build"
-      ]
+      "dependsOn": ["^build"]
     },
     "serve-static": {
       "continuous": true,
       "readyWhen": {
         "signal": true
       },
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "executor": "@nx/web:file-server",
       "options": {
         "buildTarget": "aiao-model-design-web:build",
@@ -231,8 +205,15 @@
     "generate-models": {
       "executor": "nx:run-commands",
       "dependsOn": [],
+      "metadata": {
+        "description": "从 apps/web/entities 生成模型；生成后交给 Prettier，产物与入库版本逐字节一致（CI 做漂移检查）"
+      },
       "options": {
-        "command": "node packages/rxdb-client-generator/dist/cli.js apps/web/rxdb-models.config.ts"
+        "commands": [
+          "pnpm exec rxdb-client-generator apps/web/rxdb-models.config.ts",
+          "pnpm exec prettier --write --log-level warn apps/web/src/app/model-designer/models"
+        ],
+        "parallel": false
       }
     }
   }

@@ -32,10 +32,9 @@ vi.mock('@aiao/rxdb', () => ({
 }));
 
 /**
- * `useFindAll` 的返回值里有 **error 信号**，而本仓 13 处调用点此前无一读过它
- *（[缺陷台账 #21](../../../../../requirements/known-defects.md)）。
+ * `useFindAll` 的返回值里有 **error 信号**，而本仓 13 处调用点此前无一读过它。
  * 替身必须能表达「活查询出错」，否则测不出那条路径——**替身比真实上游干净**
- * 是本仓反复踩中的坑（#16）。
+ * 是本仓反复踩中的坑。
  */
 const queryErrors = new Map<string, ReturnType<typeof signal<Error | undefined>>>();
 
@@ -91,8 +90,7 @@ function designerState(fixture: ComponentFixture<DesignerComponent>): DesignerSt
  * 建模型 / 复制模型 / 删模型 全部把失败原因写进这个 signal，而没有任何模板引用它。
  * 用户点了「+ 实体」，失败时看到的与什么都没发生**完全一样**。
  *
- * 与[缺陷台账 #3](../../../../../requirements/known-defects.md)（登录页 set 了
- * `$errorMessage` 但模板全文零引用）是同一个形状的第二次复发。
+ * 与登录页 set 了 `$errorMessage` 但模板全文零引用是同一个形状，这是第二次复发。
  */
 describe('DesignerComponent 错误横幅', () => {
   it('lastError 为 null 时不渲染横幅', () => {
@@ -153,14 +151,13 @@ describe('DesignerComponent 错误横幅', () => {
 });
 
 /**
- * #21：活查询一旦 error，RxJS 语义下**订阅就此终止**——列表永远停在最后一帧。
+ * 活查询一旦 error，RxJS 语义下**订阅就此终止**——列表永远停在最后一帧。
  * 用户看到的是「建了实体但界面不更新」，而数据其实一直在库里，刷新就出来。
  *
- * 这是 [#3](../../../../../requirements/known-defects.md)（登录页 set 了 `$errorMessage`
- * 模板零引用）/ [#20](../../../../../requirements/known-defects.md)（`lastError` 写 7 处读 0 处）
+ * 这是登录页 `$errorMessage`（set 了但模板零引用）、`lastError`（写 7 处读 0 处）
  * 之后**同一形状的第三次**：错误被算出来了，没人读。
  */
-describe('DesignerComponent 活查询失败横幅（#21）', () => {
+describe('DesignerComponent 活查询失败横幅', () => {
   beforeEach(() => queryErrors.clear());
 
   it('活查询正常时不渲染横幅', () => {

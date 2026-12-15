@@ -16,7 +16,10 @@
       "path": "./apps/web"
     },
     {
+      "path": "./apps/web-e2e"
+    },
+    {
       "path": "./packages/model-ops"
     }
-    ]
+  ]
 }

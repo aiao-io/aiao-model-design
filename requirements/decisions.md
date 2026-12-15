@@ -2,7 +2,7 @@
 
 ## D-01：应用需求独立管理
 
-模型设计器使用 `MODEL-US-*` / `MODEL-EPIC-*` 编号，在本目录独立统计和验收。平台能力（版本控制、分支合并等）留在 rxdb 仓库的根 requirements，用 `capabilities` 引用；平台故事完成不代表本应用已接线或验收。结构门禁的校验逻辑与 Admin 应用共用 `scripts/audit/app-requirements.mjs`，各应用只绑定自己的前缀。
+模型设计器使用 `MODEL-US-*` / `MODEL-EPIC-*` 编号，在本目录独立统计和验收。平台能力（版本控制、分支合并等）留在 rxdb 仓库的根 requirements，用 `capabilities` 引用；平台故事完成不代表本应用已接线或验收。结构门禁的校验逻辑在 `scripts/audit/app-requirements.mjs`（拆仓前与 rxdb 的 Admin 应用共用，拆仓后由本仓库维护），只绑定本应用前缀。
 
 ## D-02：智能体运行在自建 Trigger.dev，Worker 只签发会话
 
