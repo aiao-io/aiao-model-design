@@ -1,4 +1,4 @@
-<!-- PR 标题就是 squash merge 后落在 main 上的提交，必须符合 Conventional Commits（CI 会检查），例如 `feat(web): 画布支持框选`。 -->
+<!-- PR 标题和 PR 里每个提交的标题都可能落进 main，都要符合 Conventional Commits（pr-title 检查会查），例如 `feat(web): 画布支持框选`，冒号后恰好一个空格。 -->
 
 ## 改了什么
 

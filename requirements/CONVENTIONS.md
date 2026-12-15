@@ -56,7 +56,7 @@ pnpm nx run aiao-model-design:requirements-test
 pnpm nx run aiao-model-design:requirements-check
 ```
 
-脚本入口为 [check-requirements.mjs](../scripts/check-requirements.mjs)，只绑定应用前缀 `MODEL`；校验逻辑在 [app-requirements.mjs](../scripts/audit/app-requirements.mjs)：故事字段、ID 与文件名、AC、依赖环与关闭条件、平台引用、派生视图和本地链接。平台引用 `capabilities: [rxdb:US-XXX]` 对照 [rxdb 平台故事镜像索引](external/README.md) 校验。下表四份模板不计入故事统计，但门禁要求它们齐全、按 `MODEL` 前缀实例化（不残留 `<APP>`），其中的真实链接也要能打开（`<domain>`、`XXX` 这类占位链接除外）。两道门禁是根项目 `aiao-model-design` 的 Nx 目标，CI 的 main job 每次都跑（`.github/workflows/ci.yml` 的「Requirements and script gates」），本地 `pnpm nx run aiao-model-design:verify` 也包含它们；它们不是各应用 `test` 目标的前置任务。
+脚本入口为 [check-requirements.mjs](../scripts/check-requirements.mjs)，只绑定应用前缀 `MODEL`；校验逻辑在 [app-requirements.mjs](../scripts/audit/app-requirements.mjs)：故事字段、ID 与文件名、AC、依赖环与关闭条件、平台引用、派生视图和本地链接。平台引用 `capabilities: [rxdb:US-XXX]` 对照 [rxdb 平台故事镜像索引](external/README.md) 校验。下表四份模板不计入故事统计，但门禁要求它们齐全、按 `MODEL` 前缀实例化（不残留 `<APP>`）；模板里的相对链接按复制后的落点解析（story 在 `stories/<domain>/`、review 在 `reviews/<projectKey>/`），必须能打开，`<domain>`、`XXX`、`*`、`...` 这类占位链接除外。所有需求文档（含模板）里指向 aiao-io/rxdb 的链接必须钉 [check-requirements.mjs](../scripts/check-requirements.mjs) 里登记的固定提交（40 位 SHA）；这类绝对链接只校验是否钉了登记的 SHA，不离线核对路径。两道门禁是根项目 `aiao-model-design` 的 Nx 目标，CI 的 main job 每次都跑（`.github/workflows/ci.yml` 的「Requirements and script gates」），本地 `pnpm nx run aiao-model-design:verify` 也包含它们；它们不是各应用 `test` 目标的前置任务。
 
 ## 变更步骤
 
