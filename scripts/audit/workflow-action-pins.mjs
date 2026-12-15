@@ -18,14 +18,16 @@
  *
  * `docker://…` 镜像引用没有 commit SHA，但镜像 tag 和 git tag 一样能被重新指向，所以必须带
  * `@sha256:<64 位十六进制>` digest（rxdb 原版对它整体豁免，这里收紧了）。
+ *
+ * 用 YAML 解析器取引用，不用逐行正则（rxdb 原版是逐行的）：flow style 的 step、带引号的 `uses` 键，逐行正则都认不出，
+ * 可变引用会被放过。检查的位置：workflow 的 `jobs.*.steps[*].uses` 与 `jobs.*.uses`（reusable workflow），
+ * 复合 action 的 `runs.steps[*].uses`，docker 型 action 的 `runs.image`。解析失败或顶层不是映射时直接报错（fail closed）。
  */
 
-import { readFile, readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-
-/** `uses:` 行（数组项或裸 key 均可）。行首出现 `#` 的注释行天然匹配不上。 */
-const USES_LINE = /^\s*(?:-\s+)?uses:\s*(.+?)\s*$/;
+import { isMap, isScalar, isSeq, LineCounter, parseDocument } from 'yaml';
 
 /** 不可变引用的唯一形态：`owner/repo@` + 40 位十六进制 commit SHA。 */
 const PINNED_REF = /@[0-9a-f]{40}$/;
@@ -33,31 +35,47 @@ const PINNED_REF = /@[0-9a-f]{40}$/;
 /** `docker://` 引用的不可变形态：镜像名（可带 tag）+ `@sha256:` 64 位十六进制 digest。 */
 const PINNED_IMAGE = /^docker:\/\/[^\s@]+@sha256:[0-9a-f]{64}$/;
 
-/** 去掉行尾注释与包裹引号，取出 `uses:` 的真实取值。 */
-const normalizeRef = raw => raw.replace(/\s+#.*$/, '').replace(/^['"]|['"]$/gu, '');
+/** 取映射里某个键对应的节点（键带不带引号都一样）。 */
+const child = (node, key) => (isMap(node) ? node.get(key, true) : undefined);
+
+/** 列出要检查的引用节点：workflow 的 job 级 / step 级 `uses`，复合 action 的 step 级 `uses`，docker 型 action 的镜像。 */
+function referenceNodes(doc) {
+  const nodes = [];
+  const stepUses = steps => {
+    if (isSeq(steps)) for (const step of steps.items) nodes.push(child(step, 'uses'));
+  };
+  const jobs = child(doc.contents, 'jobs');
+  if (isMap(jobs))
+    for (const { value: job } of jobs.items) {
+      nodes.push(child(job, 'uses'));
+      stepUses(child(job, 'steps'));
+    }
+  const runs = child(doc.contents, 'runs');
+  stepUses(child(runs, 'steps'));
+  const image = child(runs, 'image');
+  if (isScalar(image) && String(image.value).startsWith('docker://')) nodes.push(image);
+  return nodes.filter(node => node !== undefined);
+}
 
 /**
- * 找出一份 YAML 里所有未钉 commit SHA 的 `uses:`。
+ * 找出一份 YAML 里所有未钉住的 action 引用。
  *
  * @param {string} file 用于报错定位的文件名（相对路径即可）
- * @param {string[]} lines 该文件按行拆开的内容
- * @returns {string[]} 形如 `['ci.yml:4 -> codecov/codecov-action@v7']`，无违规时为空数组
+ * @param {string} text 文件内容
+ * @returns {string[]} 形如 `['ci.yml:4 -> codecov/codecov-action@v7']`；无法解析时是一条解析错误
  */
-export function findUnpinnedUses(file, lines) {
-  const offenders = [];
+export function findUnpinnedUses(file, text) {
+  const lineCounter = new LineCounter();
+  const doc = parseDocument(text, { lineCounter });
+  if (doc.errors.length > 0) return [`${file}: 无法解析为 YAML：${doc.errors[0].message.split('\n')[0]}`];
+  if (doc.contents !== null && !isMap(doc.contents)) return [`${file}: 顶层不是映射，无法检查`];
 
-  lines.forEach((line, index) => {
-    const matched = USES_LINE.exec(line);
-    if (matched === null) return;
-
-    const ref = normalizeRef(matched[1]);
-    if (ref.startsWith('./')) return;
-    if (ref.startsWith('docker://') ? PINNED_IMAGE.test(ref) : PINNED_REF.test(ref)) return;
-
-    offenders.push(`${file}:${index + 1} -> ${ref}`);
+  return referenceNodes(doc).flatMap(node => {
+    const ref = isScalar(node) ? String(node.value) : '';
+    if (ref.startsWith('./')) return [];
+    if (ref.startsWith('docker://') ? PINNED_IMAGE.test(ref) : PINNED_REF.test(ref)) return [];
+    return [`${file}:${lineCounter.linePos(node.range[0]).line} -> ${ref || '(不是字符串)'}`];
   });
-
-  return offenders;
 }
 
 /** 递归收集目录下的 `.yml` / `.yaml`。 */
@@ -87,7 +105,7 @@ export async function auditGithubDir(githubDir) {
 
   for (const file of await collectYamlFiles(githubDir)) {
     const content = await readFile(file, 'utf8');
-    offenders.push(...findUnpinnedUses(path.relative(githubDir, file), content.split('\n')));
+    offenders.push(...findUnpinnedUses(path.relative(githubDir, file), content));
   }
 
   return offenders;
