@@ -335,8 +335,9 @@ async function checkLinks(documents, errors, { rxdbCommits, skip = () => false }
  * @param options.appRoot 应用目录（含 `requirements/`）
  * @param options.prefix 应用短前缀，故事为 `<prefix>-US-XXX`、史诗为 `<prefix>-EPIC-XXX`
  * @param options.platformIndex rxdb 平台故事镜像索引（JSON 数组，每项含 `id`），用于解析 `capabilities` 引用
- * @param options.rxdbCommits 登记过的 rxdb 固定提交（40 位 SHA）。GitHub 会渲染成链接的 aiao-io/rxdb URL，以及代码与
- *   frontmatter 里出现的，文件链接必须钉其中之一（规则见 rxdb-links.mjs）。只校验钉没钉登记的 SHA，不离线核对路径
+ * @param options.rxdbCommits 登记过的 rxdb 固定提交（40 位 SHA）。需求文档（含模板、frontmatter、代码块）里出现的每一处
+ *   aiao-io/rxdb 引用都检查，不论写法、也不论 GitHub 是否渲染成链接，文件引用必须钉其中之一（规则见 rxdb-links.mjs）。
+ *   只校验钉没钉登记的 SHA，不离线核对路径
  */
 export async function checkAppRequirements({ appRoot, prefix, platformIndex, rxdbCommits }) {
   const ids = idPatterns(prefix);

@@ -11,7 +11,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 export const PLATFORM_INDEX = path.join(ROOT, 'requirements/external/rxdb-platform-stories.json');
 
 /**
- * 需求文档里指向 aiao-io/rxdb 的链接只能钉这些固定提交：拆仓时的 0.0.29 发布提交（平台故事镜像索引也取自它），
+ * 需求文档里指向 aiao-io/rxdb 文件的引用只能钉这些固定提交：拆仓时的 0.0.29 发布提交（平台故事镜像索引也取自它），
  * 以及对齐需求模板时的 rxdb main。新增登记前先确认该提交在 aiao-io/rxdb 上存在。
  */
 export const RXDB_COMMITS = ['3e75ddd35af44a056dc4794555642fde17c15e35', 'bc30421ef23bed54ea596377141a8b91e7f42eb6'];
