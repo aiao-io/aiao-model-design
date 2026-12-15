@@ -163,7 +163,7 @@ services:
       start_period: 10s
 
   electric:
-    image: electricsql/electric:1.2.4@sha256:20da3d0b0e74926c5623392db67fd56698b9e374c4aeb6cb5cadeb8fea171c36
+    image: electricsql/electric:1.8.1@sha256:efb6fa43859d67cb8c73439e0c8bc0f7a3daa467500fb06f2a924bcb2070c139
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     depends_on:

@@ -7,7 +7,7 @@ name: aiao-model-design-supabase
 
 services:
   db:
-    image: supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00
+    image: supabase/postgres:17.12.0.006@sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7
     restart: unless-stopped
     ports:
       - '127.0.0.1:${DB_PORT:?缺少 ports.env}:5432'
@@ -34,7 +34,7 @@ services:
       start_period: 20s
 
   auth:
-    image: supabase/gotrue:v2.189.0@sha256:385184459f57569c54c25209f51f3b2be99ddd7c4ce9e3555b5d3eea8447b7cf
+    image: supabase/gotrue:v2.199.0@sha256:85c8323c05854ba911a8b2968c513e7e1b4cf7ebf75a30124ae923e7127cf01f
     restart: unless-stopped
     depends_on:
       db:
@@ -64,7 +64,7 @@ services:
       start_period: 10s
 
   kong:
-    image: kong/kong:3.9.3@sha256:9a2ae6699a2ce0d60592eb176555d3594a22782c20cc6557a61ff3a7e8b559a3
+    image: kong/kong:3.9.5@sha256:4bbd3148c708da48a8495bc75d86b4863e62ca056b9f22d6ff52e982a2446da1
     restart: unless-stopped
     depends_on:
       auth:
