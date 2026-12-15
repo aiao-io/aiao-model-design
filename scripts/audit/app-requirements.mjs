@@ -38,8 +38,42 @@ function templates(prefix) {
   };
 }
 
-/** 指向 aiao-io/rxdb 文件或目录的绝对链接，捕获引用（分支、tag 或提交 SHA）。 */
-const RXDB_LINK = /^https:\/\/github\.com\/aiao-io\/rxdb\/(?:blob|tree|raw)\/([^/#?]+)\//;
+/**
+ * 文本里任何写法的 aiao-io/rxdb URL：行内链接、引用式定义、自动链接、裸 URL 都算，不区分大小写，协议与 www 可省略。
+ * 捕获主机与仓库之后的路径。
+ */
+const RXDB_URL =
+  /(?<![\w.-])(?:https?:\/\/)?(?:www\.)?(github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb(?![\w.-])((?:\/[^\s<>()[\]"'`，。、；：）]*)?)/gi;
+
+/**
+ * 给 rxdb URL 分类。文件引用（`blob` / `tree` / `raw`，含不带路径的 `tree/<ref>`，以及 raw.githubusercontent.com）
+ * 必须钉登记过的提交；仓库根、`pull/<N>`、`issues/<N>`、`commit/<40 位 SHA>` 不指向文件，放行；其余一律不认。
+ *
+ * @returns {'ok' | 'unpinned' | 'unknown'}
+ */
+function classifyRxdbUrl(host, urlPath, rxdbCommits) {
+  const segments = urlPath.split(/[?#]/)[0].split('/').filter(Boolean);
+  if (host.toLowerCase() === 'raw.githubusercontent.com') return rxdbCommits.includes(segments[0]) ? 'ok' : 'unpinned';
+  if (segments.length === 0) return 'ok';
+  const [kind, ref] = [segments[0].toLowerCase(), segments[1]];
+  if (['blob', 'tree', 'raw'].includes(kind)) return rxdbCommits.includes(ref) ? 'ok' : 'unpinned';
+  if (['pull', 'issues'].includes(kind) && segments.length === 2 && /^\d+$/.test(ref)) return 'ok';
+  if (kind === 'commit' && segments.length === 2 && /^[0-9a-f]{40}$/.test(ref)) return 'ok';
+  return 'unknown';
+}
+
+/** 扫描整篇文档里的 rxdb URL（模板里带占位符的链接也查：可达性可以跳过，钉 SHA 不能）。 */
+function checkRxdbUrls(doc, rxdbCommits, errors) {
+  for (const match of doc.text.matchAll(RXDB_URL)) {
+    const url = match[0].replace(/[.,;:!?]+$/, '');
+    const kind = classifyRxdbUrl(match[1], match[2], rxdbCommits);
+    if (kind === 'unpinned') errors.push(`${doc.rel}: 指向 aiao-io/rxdb 的文件链接必须钉登记过的固定提交 → ${url}`);
+    if (kind === 'unknown')
+      errors.push(
+        `${doc.rel}: 无法识别的 aiao-io/rxdb 链接（文件链接要钉登记的提交；只放行仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>）→ ${url}`
+      );
+  }
+}
 
 /** 模板里的占位链接（目标含 `<占位>`、`XXX`、通配符，或整个就是 `...`）只是示意，不按真实路径校验。 */
 const PLACEHOLDER_LINK = /<[^>]+>|XXX|\*|^\.{3}$/;
@@ -301,10 +335,7 @@ function headings(text) {
   return slugs;
 }
 
-async function checkLink(doc, raw, errors, rxdbCommits) {
-  const rxdbRef = RXDB_LINK.exec(raw)?.[1];
-  if (rxdbRef !== undefined && !rxdbCommits.includes(rxdbRef))
-    errors.push(`${doc.rel}: 指向 aiao-io/rxdb 的链接必须钉登记过的固定提交 → ${raw}`);
+async function checkLink(doc, raw, errors) {
   if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(raw)) return;
   const [target, anchor] = decodeURI(raw).split('#');
   const file = target ? path.resolve(doc.base ?? path.dirname(doc.file), target) : doc.file;
@@ -326,10 +357,11 @@ async function checkLink(doc, raw, errors, rxdbCommits) {
 
 async function checkLinks(documents, errors, { rxdbCommits, skip = () => false }) {
   for (const doc of documents) {
+    checkRxdbUrls(doc, rxdbCommits, errors);
     const targets = [...maskCode(doc.text).matchAll(/\]\((?:<([^>]+)>|([^\s)]+))(?:\s+"[^"]*")?\)/g)].map(
       match => match[1] ?? match[2]
     );
-    for (const target of targets) if (!skip(target)) await checkLink(doc, target, errors, rxdbCommits);
+    for (const target of targets) if (!skip(target)) await checkLink(doc, target, errors);
   }
 }
 
@@ -339,8 +371,8 @@ async function checkLinks(documents, errors, { rxdbCommits, skip = () => false }
  * @param options.appRoot 应用目录（含 `requirements/`）
  * @param options.prefix 应用短前缀，故事为 `<prefix>-US-XXX`、史诗为 `<prefix>-EPIC-XXX`
  * @param options.platformIndex rxdb 平台故事镜像索引（JSON 数组，每项含 `id`），用于解析 `capabilities` 引用
- * @param options.rxdbCommits 登记过的 rxdb 固定提交（40 位 SHA）；指向 aiao-io/rxdb 的链接必须钉其中之一。
- *   绝对链接只校验是否钉了登记的 SHA，不离线核对路径是否存在
+ * @param options.rxdbCommits 登记过的 rxdb 固定提交（40 位 SHA）。文档里任何写法的 aiao-io/rxdb 文件链接必须钉其中之一；
+ *   仓库根、pull/<N>、issues/<N>、commit/<SHA> 放行，其余写法报错。只校验钉没钉登记的 SHA，不离线核对路径是否存在
  */
 export async function checkAppRequirements({ appRoot, prefix, platformIndex, rxdbCommits }) {
   const ids = idPatterns(prefix);

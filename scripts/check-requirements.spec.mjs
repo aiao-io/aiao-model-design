@@ -222,7 +222,7 @@ test('真实的四份模板复制到规定位置后，真实链接仍然有效',
   assert.deepEqual(linkErrors, []);
 });
 
-test('指向 aiao-io/rxdb 的链接必须钉登记过的固定提交（40 位 SHA），否则报错', async t => {
+test('指向 aiao-io/rxdb 的文件链接必须钉登记过的固定提交（40 位 SHA），否则报错', async t => {
   const options = await fixture(t);
   const [registered] = RXDB_COMMITS;
   assert.match(registered, /^[0-9a-f]{40}$/);
@@ -235,7 +235,63 @@ test('指向 aiao-io/rxdb 的链接必须钉登记过的固定提交（40 位 SH
   const errors = (await checkRequirements(options)).errors.join('\n');
   assert.match(
     errors,
-    /README\.md: 指向 aiao-io\/rxdb 的链接必须钉登记过的固定提交 → https:\/\/github\.com\/aiao-io\/rxdb\/blob\/main\//
+    /README\.md: 指向 aiao-io\/rxdb 的文件链接必须钉登记过的固定提交 → https:\/\/github\.com\/aiao-io\/rxdb\/blob\/main\//
   );
-  assert.match(errors, /reviews\/review\.template\.md: 指向 aiao-io\/rxdb 的链接必须钉登记过的固定提交 → .*aaaa/);
+  assert.match(errors, /reviews\/review\.template\.md: 指向 aiao-io\/rxdb 的文件链接必须钉登记过的固定提交 → .*aaaa/);
+});
+
+test('rxdb 文件链接不论写法都查：引用式定义、自动链接、裸 URL、raw、大小写变体、tree 不带路径、模板占位链接', async t => {
+  const variants = {
+    referenceDefinition: '[r]: https://github.com/aiao-io/rxdb/blob/main/README.md',
+    autolink: '<https://github.com/aiao-io/rxdb/blob/main/README.md>',
+    bareUrl: '见 https://github.com/aiao-io/rxdb/blob/main/README.md 。',
+    rawHost: 'https://raw.githubusercontent.com/aiao-io/rxdb/main/README.md',
+    rawPath: '[x](https://github.com/aiao-io/rxdb/raw/main/README.md)',
+    caseVariant: '[x](https://github.com/Aiao-io/RxDB/blob/main/README.md)',
+    treeWithoutPath: '[x](https://github.com/aiao-io/rxdb/tree/main)',
+    httpAndWww: '[x](http://www.github.com/aiao-io/rxdb/blob/main/README.md)',
+    noScheme: 'github.com/aiao-io/rxdb/blob/main/README.md'
+  };
+  for (const [name, line] of Object.entries(variants)) {
+    const options = await fixture(t);
+    await options.edit('README.md', text => `${text}\n${line}\n`);
+    assert.match(
+      (await checkRequirements(options)).errors.join('\n'),
+      /README\.md: 指向 aiao-io\/rxdb 的文件链接必须钉登记过的固定提交/,
+      name
+    );
+  }
+  const options = await fixture(t);
+  await options.edit(
+    'stories/story.template.md',
+    text => `${text}\n[x](https://github.com/aiao-io/rxdb/blob/main/requirements/US-XXX-*.md)\n`
+  );
+  assert.match(
+    (await checkRequirements(options)).errors.join('\n'),
+    /stories\/story\.template\.md: 指向 aiao-io\/rxdb 的文件链接必须钉登记过的固定提交/,
+    '模板里带占位符的链接跳过可达性检查，但 SHA 检查不跳过'
+  );
+});
+
+test('rxdb 的非文件引用放行：仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>；其他写法报无法识别', async t => {
+  const options = await fixture(t);
+  const allowed = [
+    '[rxdb](https://github.com/aiao-io/rxdb)',
+    'https://github.com/aiao-io/rxdb/',
+    '[PR](https://github.com/aiao-io/rxdb/pull/275)',
+    '<https://github.com/aiao-io/rxdb/issues/12>',
+    `[c](https://github.com/aiao-io/rxdb/commit/${'b'.repeat(40)})`
+  ];
+  await options.edit('README.md', text => `${text}\n${allowed.join('\n')}\n`);
+  assert.deepEqual((await checkRequirements(options)).errors, []);
+  await options.edit(
+    'README.md',
+    text =>
+      `${text}\n[c](https://github.com/aiao-io/rxdb/commit/abc123)\n[a](https://github.com/aiao-io/rxdb/actions)\n`
+  );
+  const errors = (await checkRequirements(options)).errors.filter(error => error.startsWith('README.md:'));
+  assert.deepEqual(errors, [
+    'README.md: 无法识别的 aiao-io/rxdb 链接（文件链接要钉登记的提交；只放行仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>）→ https://github.com/aiao-io/rxdb/commit/abc123',
+    'README.md: 无法识别的 aiao-io/rxdb 链接（文件链接要钉登记的提交；只放行仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>）→ https://github.com/aiao-io/rxdb/actions'
+  ]);
 });

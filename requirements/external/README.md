@@ -12,4 +12,4 @@
 node scripts/requirements/sync-rxdb-platform-stories.mjs --rxdb <aiao-io/rxdb 本地检出> --commit <sha>
 ```
 
-换提交后，需求文档里指向 rxdb 的固定提交链接（`https://github.com/aiao-io/rxdb/blob/<sha>/…`）一并更新。
+换提交后，需求文档里指向 rxdb 的固定提交链接一并更新，新提交也要登记进 [check-requirements.mjs](../../scripts/check-requirements.mjs) 的 `RXDB_COMMITS`。
