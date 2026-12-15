@@ -115,6 +115,66 @@ test('YAML 解析失败或顶层不是映射时直接报错（fail closed）', (
   assert.deepEqual(findUnpinnedUses('ci.yml', '- uses: foo/bar@v1\n'), ['ci.yml: 顶层不是映射，无法检查']);
 });
 
+test('YAML 别名一律报错：steps: *x 与 - *x 指向的锚点可能在审计不看的位置', () => {
+  const stepsAlias = [
+    'on: push',
+    'jobs:',
+    '  a:',
+    '    runs-on: ubuntu-latest',
+    '    strategy:',
+    '      matrix:',
+    '        x: &evil [{ uses: foo/bar@v1 }]',
+    '    steps: *evil'
+  ].join('\n');
+  assert.deepEqual(findUnpinnedUses('ci.yml', stepsAlias), ['ci.yml:8: 不支持 YAML 别名（*evil），请展开写']);
+  const itemAlias = [
+    'on: push',
+    'jobs:',
+    '  a:',
+    '    runs-on: ubuntu-latest',
+    '    strategy:',
+    '      matrix:',
+    '        include: [{ s: &step { uses: foo/bar@v1 } }]',
+    '    steps:',
+    '      - *step'
+  ].join('\n');
+  assert.deepEqual(findUnpinnedUses('ci.yml', itemAlias), ['ci.yml:9: 不支持 YAML 别名（*step），请展开写']);
+});
+
+test('job 容器与 services 镜像必须带 @sha256 digest；表达式无法核对也报出来', () => {
+  const text = [
+    'on: push',
+    'jobs:',
+    '  a:',
+    '    runs-on: ubuntu-latest',
+    '    container: node:20',
+    '    services:',
+    '      db:',
+    '        image: postgres:latest',
+    '      cache:',
+    `        image: redis:7.4.12@${DIGEST}`,
+    '    steps:',
+    '      - run: echo a',
+    '  b:',
+    '    runs-on: ubuntu-latest',
+    '    container:',
+    `      image: node:20@${DIGEST}`,
+    '    steps:',
+    '      - run: echo b',
+    '  c:',
+    '    runs-on: ubuntu-latest',
+    '    container:',
+    '      image: ${{ matrix.image }}',
+    '    steps:',
+    '      - run: echo c'
+  ].join('\n');
+  assert.deepEqual(findUnpinnedUses('ci.yml', text), [
+    'ci.yml:5 -> node:20',
+    'ci.yml:8 -> postgres:latest',
+    'ci.yml:22 -> ${{ matrix.image }}'
+  ]);
+});
+
 // 复合 action（.github/actions/*/action.yml）里也 `uses:` 第三方 action，
 // 只扫 workflows/ 会漏掉半个供应链面，所以审计入口取整个 .github。
 test('仓库现状：.github 下全部 workflow 与复合 action 通过（回归护栏）', async () => {

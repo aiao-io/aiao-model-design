@@ -21,13 +21,16 @@
  *
  * 用 YAML 解析器取引用，不用逐行正则（rxdb 原版是逐行的）：flow style 的 step、带引号的 `uses` 键，逐行正则都认不出，
  * 可变引用会被放过。检查的位置：workflow 的 `jobs.*.steps[*].uses` 与 `jobs.*.uses`（reusable workflow），
- * 复合 action 的 `runs.steps[*].uses`，docker 型 action 的 `runs.image`。解析失败或顶层不是映射时直接报错（fail closed）。
+ * 复合 action 的 `runs.steps[*].uses`，docker 型 action 的 `runs.image`；job 级的 `container`（字符串或 `.image`）与
+ * `services.*.image` 同样以 job 的 secrets 和 token 运行，也必须带 `@sha256` digest。解析失败或顶层不是映射时直接报错。
+ * YAML 别名一律报错：`steps: *x`、`- *x` 指向的锚点可以定义在审计不看的位置（如 strategy.matrix），展开前无从核对。
+ * 镜像写成 `${{ … }}` 表达式时无法离线核对，也按未钉住报出来。
  */
 
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isMap, isScalar, isSeq, LineCounter, parseDocument } from 'yaml';
+import { isMap, isScalar, isSeq, LineCounter, parseDocument, visit } from 'yaml';
 
 /** 不可变引用的唯一形态：`owner/repo@` + 40 位十六进制 commit SHA。 */
 const PINNED_REF = /@[0-9a-f]{40}$/;
@@ -35,8 +38,20 @@ const PINNED_REF = /@[0-9a-f]{40}$/;
 /** `docker://` 引用的不可变形态：镜像名（可带 tag）+ `@sha256:` 64 位十六进制 digest。 */
 const PINNED_IMAGE = /^docker:\/\/[^\s@]+@sha256:[0-9a-f]{64}$/;
 
+/** job 容器 / services 镜像的不可变形态：镜像名（可带 tag）+ `@sha256:` digest，不带 `docker://` 前缀。 */
+const PINNED_CONTAINER_IMAGE = /^[^\s@$]+@sha256:[0-9a-f]{64}$/;
+
 /** 取映射里某个键对应的节点（键带不带引号都一样）。 */
 const child = (node, key) => (isMap(node) ? node.get(key, true) : undefined);
+
+/** job 级容器镜像：`container` 可以直接写镜像，也可以是带 `image` 的映射；`services.*` 只能是映射。 */
+function containerImageNodes(job) {
+  const container = child(job, 'container');
+  const nodes = [isScalar(container) ? container : child(container, 'image')];
+  const services = child(job, 'services');
+  if (isMap(services)) for (const { value: service } of services.items) nodes.push(child(service, 'image'));
+  return nodes.filter(node => node !== undefined);
+}
 
 /** 列出要检查的引用节点：workflow 的 job 级 / step 级 `uses`，复合 action 的 step 级 `uses`，docker 型 action 的镜像。 */
 function referenceNodes(doc) {
@@ -70,12 +85,30 @@ export function findUnpinnedUses(file, text) {
   if (doc.errors.length > 0) return [`${file}: 无法解析为 YAML：${doc.errors[0].message.split('\n')[0]}`];
   if (doc.contents !== null && !isMap(doc.contents)) return [`${file}: 顶层不是映射，无法检查`];
 
-  return referenceNodes(doc).flatMap(node => {
+  const aliases = [];
+  visit(doc, {
+    Alias(_key, node) {
+      aliases.push(`${file}:${lineCounter.linePos(node.range[0]).line}: 不支持 YAML 别名（*${node.source}），请展开写`);
+    }
+  });
+  if (aliases.length > 0) return aliases;
+
+  const jobs = child(doc.contents, 'jobs');
+  const images = isMap(jobs) ? jobs.items.flatMap(({ value: job }) => containerImageNodes(job)) : [];
+  const unpinnedImages = images.flatMap(node => {
+    const ref = isScalar(node) ? String(node.value) : '';
+    if (PINNED_CONTAINER_IMAGE.test(ref)) return [];
+    return [{ node, ref }];
+  });
+  const unpinnedUses = referenceNodes(doc).flatMap(node => {
     const ref = isScalar(node) ? String(node.value) : '';
     if (ref.startsWith('./')) return [];
     if (ref.startsWith('docker://') ? PINNED_IMAGE.test(ref) : PINNED_REF.test(ref)) return [];
-    return [`${file}:${lineCounter.linePos(node.range[0]).line} -> ${ref || '(不是字符串)'}`];
+    return [{ node, ref }];
   });
+  return [...unpinnedUses, ...unpinnedImages]
+    .sort((a, b) => a.node.range[0] - b.node.range[0])
+    .map(({ node, ref }) => `${file}:${lineCounter.linePos(node.range[0]).line} -> ${ref || '(不是字符串)'}`);
 }
 
 /** 递归收集目录下的 `.yml` / `.yaml`。 */
