@@ -4,7 +4,9 @@ name: CI
 #
 # 在 CI 跑的：
 #   - 全部项目的 lint / typecheck / test / build；web:generate-models（生成物漂移检查）
-#   - aiao-model-design：requirements-check / requirements-test / security-test / dev-test / security-check
+#   - aiao-model-design：requirements-check / requirements-test / security-test / dev-test / security-check，
+#     以及从 rxdb 继承的通用门禁 scripts-test / audit-action-pins / audit-ci-gate（见 README「从 rxdb 继承的通用门禁」）
+#   - Nx 项目图校验（nx show projects）；PR 标题的 Conventional Commits 检查（只在 pull_request 上）
 #   - aiao-model-design-web-e2e:e2e（含 web:build-agent-fixture）；aiao-model-design-api:test-worker
 #   - 本地开发栈冒烟（dev-stack job）：dev-ports、supabase-up/status/down、trigger-up/status/down、dev-config。
 #     status 逐个检查容器：常驻服务 running、有健康检查的 healthy、一次性服务以 0 退出，且都没有重启过。
@@ -56,6 +58,16 @@ jobs:
       - uses: ./.github/actions/setup-workspace
         with:
           save-metadata-cache: 'true'
+      # 项目图建不起来就在这里失败，不要让后面每一步各自炸一次
+      - name: Validate Nx project graph
+        run: pnpm exec nx show projects
+      # 校验 PR 标题而不是分支上的中间提交：本仓库走 squash merge，落进 main 的只有 PR 标题那一条。
+      # 标题是外部可控输入，必须经 env 传参，不能插值进 shell（一个反引号或 $(...) 就是任意命令执行）。
+      - name: Commit message convention (PR title)
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/commit-lint.mjs --message="$PR_TITLE"
       - name: Format
         run: pnpm nx format:check --all
       # 实体改了却没重新生成，或生成器 / 格式化结果变了，都会在这里留下工作区差异
@@ -68,10 +80,12 @@ jobs:
             echo "$untracked"
             exit 1
           fi
-      # 需求结构门禁、脚本单测（本地开发栈脚本与密钥扫描规则），都是纯 Node，不起服务
+      # 需求结构门禁、脚本单测（开发栈脚本、密钥扫描、提交文案、action 钉 SHA、gate 覆盖）与两道审计，
+      # 都是纯 Node，不起服务
       - name: Requirements and script gates
         run: >-
-          pnpm nx run-many -p aiao-model-design -t requirements-check requirements-test security-test dev-test
+          pnpm nx run-many -p aiao-model-design
+          -t requirements-check requirements-test security-test dev-test scripts-test audit-action-pins audit-ci-gate
           --parallel=1 --output-style=static
       - name: Lint, typecheck, test and build
         run: pnpm nx run-many -t lint typecheck test build --parallel=3 --output-style=static
@@ -141,3 +155,35 @@ jobs:
       - name: Supabase down
         if: always()
         run: pnpm nx run aiao-model-design:supabase-down --output-style=static
+
+  # 唯一需要设成分支保护必需检查的 job。新增 job 时必须同步加进 needs 和下面的断言，
+  # scripts/ci/workflow-gate.mjs（audit-ci-gate）会校验这一点。
+  gate:
+    name: gate
+    needs: [main, e2e, dev-stack]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Assert all jobs green
+        run: |
+          set -uo pipefail
+          failed=()
+          check() {
+            case "$2" in
+              success | skipped) printf '  %-10s %s\n' "$1" "$2" ;;
+              *)
+                printf '  %-10s %s  ⟵\n' "$1" "$2"
+                failed+=("$1")
+                ;;
+            esac
+          }
+          echo "job 结果："
+          check main "${{ needs.main.result }}"
+          check e2e "${{ needs.e2e.result }}"
+          check dev-stack "${{ needs.dev-stack.result }}"
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo
+            echo "❌ 未通过：${failed[*]}"
+            exit 1
+          fi
