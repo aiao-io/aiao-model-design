@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { checkRequirements, PLATFORM_INDEX } from './check-requirements.mjs';
+import { checkRequirements, PLATFORM_INDEX, RXDB_COMMITS } from './check-requirements.mjs';
 
 const STORY = 'stories/agent/MODEL-US-101-tools.md';
 const EPIC = 'epics/MODEL-EPIC-001.md';
@@ -88,7 +88,7 @@ owner: jimmy
   // 四份模板按 MODEL 实例化；占位链接（含 <domain>、XXX、*）不按真实路径校验
   await put(
     'stories/story.template.md',
-    '---\nid: MODEL-US-XXX\ntitle: [简短标题]\nstatus: Backlog\nepic: MODEL-EPIC-XXX\n---\n\n见 [约定](../README.md)。\n'
+    '---\nid: MODEL-US-XXX\ntitle: [简短标题]\nstatus: Backlog\nepic: MODEL-EPIC-XXX\n---\n\n见 [约定](../../README.md)。\n'
   );
   await put(
     'epics/epic.template.md',
@@ -181,4 +181,61 @@ test('模板里的真实链接要能打开，占位链接跳过', async t => {
     (await checkRequirements(options)).errors.join('\n'),
     /stories\/story\.template\.md: 链接目标不存在 → \.\.\/missing\.md/
   );
+});
+
+test('模板里的相对链接按复制后的位置解析：story 在 stories/<domain>/，review 在 reviews/<projectKey>/', async t => {
+  const options = await fixture(t);
+  await options.put(
+    'reviews/review.template.md',
+    '---\nid: RV-<uuid>\nstatus: Open\n---\n\n见 [约定](../../README.md)。\n'
+  );
+  assert.deepEqual((await checkRequirements(options)).errors, []);
+  await options.edit('stories/story.template.md', text => text.replace('](../../README.md)', '](../README.md)'));
+  await options.edit('reviews/review.template.md', text => text.replace('](../../README.md)', '](../README.md)'));
+  const errors = (await checkRequirements(options)).errors.join('\n');
+  assert.match(errors, /stories\/story\.template\.md: 链接目标不存在 → \.\.\/README\.md/);
+  assert.match(errors, /reviews\/review\.template\.md: 链接目标不存在 → \.\.\/README\.md/);
+});
+
+test('真实的四份模板复制到规定位置后，真实链接仍然有效', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'model-template-copies-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const requirements = path.join(root, 'requirements');
+  await cp(path.resolve(import.meta.dirname, '../requirements'), requirements, { recursive: true });
+  const copies = {
+    'stories/story.template.md': 'stories/agent/MODEL-US-199-template-copy.md',
+    'epics/epic.template.md': 'epics/MODEL-EPIC-099.md',
+    'reviews/review.template.md': 'reviews/aiao-model-design-web/RV-template-copy.md',
+    'code-scanning/code-scanning.template.md': 'code-scanning/CS-999-template-copy.md'
+  };
+  for (const [template, copy] of Object.entries(copies))
+    await cp(path.join(requirements, template), path.join(requirements, copy));
+  const { errors } = await checkRequirements({ appRoot: root });
+  // 占位链接（<domain>、XXX、*、...）在实例化时要换成真实目标，这里只看模板里的真实链接
+  const placeholder = /→ (?:.*(?:<[^>]+>|XXX|\*)|\.{3}$)/;
+  const linkErrors = errors.filter(
+    error =>
+      Object.values(copies).some(copy => error.startsWith(`${copy}:`)) &&
+      /链接|锚点|固定提交/.test(error) &&
+      !placeholder.test(error)
+  );
+  assert.deepEqual(linkErrors, []);
+});
+
+test('指向 aiao-io/rxdb 的链接必须钉登记过的固定提交（40 位 SHA），否则报错', async t => {
+  const options = await fixture(t);
+  const [registered] = RXDB_COMMITS;
+  assert.match(registered, /^[0-9a-f]{40}$/);
+  const link = ref => `[rxdb](https://github.com/aiao-io/rxdb/blob/${ref}/requirements/README.md)`;
+  await options.edit('README.md', text => `${text}\n${link(registered)}\n`);
+  await options.edit('reviews/review.template.md', text => `${text}\n${link(registered)}\n`);
+  assert.deepEqual((await checkRequirements(options)).errors, []);
+  await options.edit('README.md', text => `${text}\n${link('main')}\n`);
+  await options.edit('reviews/review.template.md', text => `${text}\n${link('a'.repeat(40))}\n`);
+  const errors = (await checkRequirements(options)).errors.join('\n');
+  assert.match(
+    errors,
+    /README\.md: 指向 aiao-io\/rxdb 的链接必须钉登记过的固定提交 → https:\/\/github\.com\/aiao-io\/rxdb\/blob\/main\//
+  );
+  assert.match(errors, /reviews\/review\.template\.md: 指向 aiao-io\/rxdb 的链接必须钉登记过的固定提交 → .*aaaa/);
 });
