@@ -43,7 +43,13 @@ function templates(prefix) {
  * 捕获主机与仓库之后的路径。
  */
 const RXDB_URL =
-  /(?<![\w.-])(?:https?:\/\/)?(?:www\.)?(github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb(?![\w.-])((?:\/[^\s<>()[\]"'`，。、；：）]*)?)/gi;
+  /(?<![A-Za-z0-9.-])(?:https?:\/\/)?(?:www\.)?(github\.com|raw\.githubusercontent\.com)\/aiao-io\/rxdb(?![A-Za-z0-9.-])((?:\/[^\s<>()[\]"'`]*)?)/gi;
+
+/**
+ * 裸 URL 结尾不属于链接的字符：ASCII 与全角标点、CJK 右括号 / 右引号、markdown 强调符号。
+ * 分类前先去掉，分类与报错展示用的是同一个 URL。
+ */
+const URL_TRAILER = /[.,;:!?*_`'"）)\]」』】〕》〉！？。，、；：…]+$/u;
 
 /**
  * 给 rxdb URL 分类。文件引用（`blob` / `tree` / `raw`，含不带路径的 `tree/<ref>`，以及 raw.githubusercontent.com）
@@ -65,8 +71,9 @@ function classifyRxdbUrl(host, urlPath, rxdbCommits) {
 /** 扫描整篇文档里的 rxdb URL（模板里带占位符的链接也查：可达性可以跳过，钉 SHA 不能）。 */
 function checkRxdbUrls(doc, rxdbCommits, errors) {
   for (const match of doc.text.matchAll(RXDB_URL)) {
-    const url = match[0].replace(/[.,;:!?]+$/, '');
-    const kind = classifyRxdbUrl(match[1], match[2], rxdbCommits);
+    const urlPath = match[2].replace(URL_TRAILER, '');
+    const url = match[0].slice(0, match[0].length - match[2].length) + urlPath;
+    const kind = classifyRxdbUrl(match[1], urlPath, rxdbCommits);
     if (kind === 'unpinned') errors.push(`${doc.rel}: 指向 aiao-io/rxdb 的文件链接必须钉登记过的固定提交 → ${url}`);
     if (kind === 'unknown')
       errors.push(

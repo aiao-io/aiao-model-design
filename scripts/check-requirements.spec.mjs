@@ -295,3 +295,35 @@ test('rxdb 的非文件引用放行：仓库根、pull/<N>、issues/<N>、commit
     'README.md: 无法识别的 aiao-io/rxdb 链接（文件链接要钉登记的提交；只放行仓库根、pull/<N>、issues/<N>、commit/<40 位 SHA>）→ https://github.com/aiao-io/rxdb/actions'
   ]);
 });
+
+test('裸 URL 后面跟的标点、强调符号、CJK 括号引号不算进链接：合法引用不误报', async t => {
+  const [registered] = RXDB_COMMITS;
+  const base = 'https://github.com/aiao-io/rxdb';
+  const allowed = [
+    `见 ${base}/pull/275.`,
+    `PR ${base}/pull/275, 已合并`,
+    `提交 ${base}/commit/${registered}.`,
+    `目录 ${base}/tree/${registered}.`,
+    `「${base}/pull/275」`,
+    `【${base}/pull/275】`,
+    `**${base}/pull/275**`,
+    `_${base}/pull/275_`,
+    `${base}/pull/275！`,
+    `${base}/issues/12:`,
+    `（${base}/pull/275）`
+  ];
+  const options = await fixture(t);
+  await options.edit('README.md', text => `${text}\n${allowed.join('\n')}\n`);
+  assert.deepEqual((await checkRequirements(options)).errors, []);
+});
+
+test('去掉结尾标点后再分类，报错里显示的就是参与分类的那个 URL', async t => {
+  const options = await fixture(t);
+  await options.edit('README.md', text => `${text}\n见 _https://github.com/aiao-io/rxdb/blob/main/README.md_。\n`);
+  assert.deepEqual(
+    (await checkRequirements(options)).errors.filter(error => error.startsWith('README.md:')),
+    [
+      'README.md: 指向 aiao-io/rxdb 的文件链接必须钉登记过的固定提交 → https://github.com/aiao-io/rxdb/blob/main/README.md'
+    ]
+  );
+});
