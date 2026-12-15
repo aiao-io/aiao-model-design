@@ -8,7 +8,7 @@
 
 | 故事                                                                                                | 待做                                                                                           | 前置                                              |
 | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| [MODEL-US-106](stories/agent/MODEL-US-106-faster-turns-visible-reasoning.md) 对话提速与思考过程可见 | AC 全部通过、已部署（2026-12-16），剩提交与合并                                                | 无                                                |
+| [MODEL-US-106](stories/agent/MODEL-US-106-faster-turns-visible-reasoning.md) 对话提速与思考过程可见 | AC 全部通过、已部署（2026-12-16），剩合并到 main                                               | 无                                                |
 | [MODEL-US-005](stories/platform/MODEL-US-005-remove-login-open-api.md) 移除登录，API 暂不限制访问   | #12 不登录的真实浏览器 + 真实实例发出第一条消息；#13 去掉登录前创建的本地会话继续发送          | 去掉登录的 Worker 部署到真实实例，或本机 `nx dev` |
 | [MODEL-US-004](stories/platform/MODEL-US-004-local-dev-environment.md) 本地开发环境与开发导航       | #6～#9 在去掉 Supabase 的新编排上真实运行 `nx dev`：导航页、热更新、两种密钥的智能体接入、停止 | 本机 Docker 与本地自托管 Trigger.dev              |
 
