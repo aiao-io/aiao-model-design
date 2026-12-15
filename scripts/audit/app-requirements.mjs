@@ -24,6 +24,38 @@ function idPatterns(prefix) {
   };
 }
 
+/**
+ * 应用需求目录必须有的四份模板与各自的模板 id。模板以 `.template.md` 结尾，不计入故事 / 史诗统计，
+ * 但要按应用前缀实例化（不残留 `<APP>`），其中的真实相对链接也要能打开。
+ */
+function templateIds(prefix) {
+  return {
+    'stories/story.template.md': `${prefix}-US-XXX`,
+    'epics/epic.template.md': `${prefix}-EPIC-XXX`,
+    'reviews/review.template.md': 'RV-<uuid>',
+    'code-scanning/code-scanning.template.md': 'CS-XXX'
+  };
+}
+
+/** 模板里的占位链接（目标含 `<占位>`、`XXX`、通配符，或整个就是 `...`）只是示意，不按真实路径校验。 */
+const PLACEHOLDER_LINK = /<[^>]+>|XXX|\*|^\.{3}$/;
+
+async function readTemplates(requirementsRoot, prefix, errors) {
+  const templates = [];
+  for (const [rel, id] of Object.entries(templateIds(prefix))) {
+    const file = path.join(requirementsRoot, rel);
+    const text = await readFile(file, 'utf8').catch(error => (error.code === 'ENOENT' ? null : Promise.reject(error)));
+    if (text === null) {
+      errors.push(`缺少模板 ${rel}`);
+      continue;
+    }
+    if (text.includes('<APP>')) errors.push(`${rel}: 残留占位符 <APP>`);
+    if (parseFrontmatter(text)?.id !== id) errors.push(`${rel}: 模板 id 应为 ${id}`);
+    templates.push({ file, rel, text });
+  }
+  return templates;
+}
+
 async function markdownFiles(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
   const groups = await Promise.all(entries.map(entry => markdownEntry(path.join(dir, entry.name), entry)));
@@ -285,12 +317,12 @@ async function checkLink(doc, raw, errors) {
   }
 }
 
-async function checkLinks(documents, errors) {
+async function checkLinks(documents, errors, { skip = () => false } = {}) {
   for (const doc of documents) {
     const targets = [...maskCode(doc.text).matchAll(/\]\((?:<([^>]+)>|([^\s)]+))(?:\s+"[^"]*")?\)/g)].map(
       match => match[1] ?? match[2]
     );
-    for (const target of targets) await checkLink(doc, target, errors);
+    for (const target of targets) if (!skip(target)) await checkLink(doc, target, errors);
   }
 }
 
@@ -334,6 +366,8 @@ export async function checkAppRequirements({ appRoot, prefix, platformIndex }) {
       errors.push(`roadmap.md: 未覆盖未关闭故事 ${story.fm.id}`);
   }
   await checkLinks(documents, errors);
+  const templates = await readTemplates(requirementsRoot, prefix, errors);
+  await checkLinks(templates, errors, { skip: target => PLACEHOLDER_LINK.test(target) });
   return { errors, counts };
 }
 

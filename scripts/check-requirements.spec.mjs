@@ -85,6 +85,17 @@ owner: jimmy
 `
   );
   await put('roadmap.md', `# 路线\n\n- [MODEL-US-101](${STORY})\n`);
+  // 四份模板按 MODEL 实例化；占位链接（含 <domain>、XXX、*）不按真实路径校验
+  await put(
+    'stories/story.template.md',
+    '---\nid: MODEL-US-XXX\ntitle: [简短标题]\nstatus: Backlog\nepic: MODEL-EPIC-XXX\n---\n\n见 [约定](../README.md)。\n'
+  );
+  await put(
+    'epics/epic.template.md',
+    '---\nid: MODEL-EPIC-XXX\nstatus: Backlog\n---\n\n- [MODEL-US-XXX 标题](../stories/<domain>/MODEL-US-XXX-*.md)\n- 背景见 [相关文档](...)\n'
+  );
+  await put('reviews/review.template.md', "---\nid: RV-<uuid>\ntitle: '<问题一句话>'\nstatus: Open\n---\n");
+  await put('code-scanning/code-scanning.template.md', '---\nid: CS-XXX\nstatus: Open\n---\n');
   // 平台故事留在 aiao-io/rxdb；本仓库只镜像一份 ID 索引（见 requirements/external/README.md）
   const platformIndex = path.join(root, 'rxdb-platform-stories.json');
   const story301 = 'requirements/stories/collaboration/US-301-version-control.md';
@@ -139,4 +150,35 @@ test('平台故事镜像索引的每一条都指向 rxdb 固定提交里的故�
     assert.match(entry.path, new RegExp(`^requirements/stories/(?:[\\w-]+/)*${entry.id}-[^/]+\\.md$`));
     assert.equal(entry.url, `${RXDB_BLOB}/${entry.path}`);
   }
+});
+
+test('需求门禁识别四份模板：模板不当成故事统计，但必须齐全', async t => {
+  const options = await fixture(t);
+  const { errors, counts } = await checkRequirements(options);
+  assert.deepEqual(errors, []);
+  assert.equal(counts.total, 1);
+  await rm(path.join(options.appRoot, 'requirements/reviews/review.template.md'));
+  assert.match((await checkRequirements(options)).errors.join('\n'), /缺少模板 reviews\/review\.template\.md/);
+});
+
+test('模板必须按本应用前缀实例化：残留 <APP> 或用了别的前缀都被拒绝', async t => {
+  const options = await fixture(t);
+  await options.edit('stories/story.template.md', text => text.replace('id: MODEL-US-XXX', 'id: <APP>-US-XXX'));
+  const errors = (await checkRequirements(options)).errors.join('\n');
+  assert.match(errors, /stories\/story\.template\.md: 残留占位符 <APP>/);
+  assert.match(errors, /stories\/story\.template\.md: 模板 id 应为 MODEL-US-XXX/);
+  await options.edit('epics/epic.template.md', text => text.replace('id: MODEL-EPIC-XXX', 'id: ADMIN-EPIC-XXX'));
+  assert.match(
+    (await checkRequirements(options)).errors.join('\n'),
+    /epics\/epic\.template\.md: 模板 id 应为 MODEL-EPIC-XXX/
+  );
+});
+
+test('模板里的真实链接要能打开，占位链接跳过', async t => {
+  const options = await fixture(t);
+  await options.edit('stories/story.template.md', text => `${text}\n另见 [不存在](../missing.md)。\n`);
+  assert.match(
+    (await checkRequirements(options)).errors.join('\n'),
+    /stories\/story\.template\.md: 链接目标不存在 → \.\.\/missing\.md/
+  );
 });
