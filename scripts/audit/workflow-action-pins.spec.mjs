@@ -175,6 +175,31 @@ test('job 容器与 services 镜像必须带 @sha256 digest；表达式无法核
   ]);
 });
 
+test('service 写成镜像字符串或表达式也要检查（GitHub schema 允许 services-container 是非空字符串）', () => {
+  const text = [
+    'on: push',
+    'jobs:',
+    '  a:',
+    '    runs-on: ubuntu-latest',
+    '    services:',
+    '      db: postgres:latest',
+    '      cache: ${{ matrix.cache }}',
+    `      queue: redis:7.4.12@${DIGEST}`,
+    '    steps:',
+    '      - run: echo a',
+    '  b:',
+    '    runs-on: ubuntu-latest',
+    '    services: ${{ fromJSON(inputs.services) }}',
+    '    steps:',
+    '      - run: echo b'
+  ].join('\n');
+  assert.deepEqual(findUnpinnedUses('ci.yml', text), [
+    'ci.yml:6 -> postgres:latest',
+    'ci.yml:7 -> ${{ matrix.cache }}',
+    'ci.yml:13 -> ${{ fromJSON(inputs.services) }}'
+  ]);
+});
+
 // 复合 action（.github/actions/*/action.yml）里也 `uses:` 第三方 action，
 // 只扫 workflows/ 会漏掉半个供应链面，所以审计入口取整个 .github。
 test('仓库现状：.github 下全部 workflow 与复合 action 通过（回归护栏）', async () => {

@@ -44,12 +44,17 @@ const PINNED_CONTAINER_IMAGE = /^[^\s@$]+@sha256:[0-9a-f]{64}$/;
 /** 取映射里某个键对应的节点（键带不带引号都一样）。 */
 const child = (node, key) => (isMap(node) ? node.get(key, true) : undefined);
 
-/** job 级容器镜像：`container` 可以直接写镜像，也可以是带 `image` 的映射；`services.*` 只能是映射。 */
+/**
+ * job 级容器镜像。`container` 与每个 service 都可以直接写镜像字符串，也可以是带 `image` 的映射
+ * （GitHub workflow schema 的 services-container 是 non-empty-string 或映射）；
+ * `services` 整体写成表达式时也要报出来，离线无从核对。
+ */
 function containerImageNodes(job) {
-  const container = child(job, 'container');
-  const nodes = [isScalar(container) ? container : child(container, 'image')];
+  const imageOf = node => (isScalar(node) ? node : child(node, 'image'));
+  const nodes = [imageOf(child(job, 'container'))];
   const services = child(job, 'services');
-  if (isMap(services)) for (const { value: service } of services.items) nodes.push(child(service, 'image'));
+  if (isScalar(services)) nodes.push(services);
+  if (isMap(services)) for (const { value: service } of services.items) nodes.push(imageOf(service));
   return nodes.filter(node => node !== undefined);
 }
 
