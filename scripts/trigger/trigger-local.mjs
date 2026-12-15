@@ -177,7 +177,8 @@ export async function localEnvironment(envFile = files.envFile) {
   return env;
 }
 
-function run(command, args, { env = process.env, input } = {}) {
+/** 在产品根目录运行命令，输出直接给终端；非零退出时报错。 */
+export function run(command, args, { env = process.env, input } = {}) {
   return new Promise((resolveRun, reject) => {
     const child = spawn(command, args, {
       cwd: productRoot,
@@ -229,7 +230,7 @@ async function registryAuth(env) {
   await chmod(files.registryAuthFile, 0o600);
 }
 
-/** Trigger.dev 自托管栈的 compose 参数：独立的项目名，凭据经进程环境传入（见 `compose`），与 Supabase 栈互不依赖。 */
+/** Trigger.dev 自托管栈的 compose 参数：独立的项目名，凭据经进程环境传入（见 `compose`）。 */
 export function composeArgs(args) {
   return [
     'compose',

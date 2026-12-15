@@ -160,11 +160,17 @@ test.describe('AI 对话面板', () => {
     await expect(panel.getByText('还没有对话')).toBeVisible();
   });
 
-  test('未登录时说明原因并给出登录入口，输入框禁用', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('md-agent-fixture', 'signed-out'));
+  test('不需要登录：打开面板就能输入，界面上没有账号或登录入口', async ({ page }) => {
     const panel = await openPanel(page);
-    await expect(panel.getByRole('heading', { name: '登录后使用 AI 建模' })).toBeVisible();
-    await expect(panel.getByRole('link', { name: '登录' })).toHaveAttribute('href', '/login.html');
+    await expect(panel.locator('textarea')).toBeEnabled();
+    await expect(panel.getByRole('link')).toHaveCount(0);
+  });
+
+  test('AI 服务未配置时说明原因，输入框禁用，也不引导去登录', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('md-agent-fixture', 'unconfigured'));
+    const panel = await openPanel(page);
+    await expect(panel.getByRole('heading', { name: 'AI 建模尚未配置' })).toBeVisible();
+    await expect(panel.getByRole('link')).toHaveCount(0);
     await expect(panel.locator('textarea')).toBeDisabled();
   });
 });

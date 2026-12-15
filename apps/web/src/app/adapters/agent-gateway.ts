@@ -24,7 +24,7 @@ async function readJson<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** 通过同源 Worker 的 `/api/agent/*` 与 `/bff/auth/session` 实现的智能体网关。 */
+/** 通过同源 Worker 的 `/api/agent/*` 实现的智能体网关；目前不需要登录，请求不带任何凭据。 */
 export class HttpAgentGateway implements AgentGateway {
   readonly #fetch: typeof fetch;
 
@@ -33,21 +33,13 @@ export class HttpAgentGateway implements AgentGateway {
   }
 
   async config(): Promise<AgentConfig> {
-    return readJson<AgentConfig>(await this.#fetch('/api/agent/config', { credentials: 'include' }));
-  }
-
-  async currentUserId(): Promise<string | null> {
-    const body = await readJson<{ user: { id: string } | null }>(
-      await this.#fetch('/bff/auth/session', { credentials: 'include' })
-    );
-    return body.user?.id ?? null;
+    return readJson<AgentConfig>(await this.#fetch('/api/agent/config'));
   }
 
   async session(chatId: string): Promise<{ publicAccessToken: string }> {
     const response = await this.#fetch('/api/agent/session', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify({ chatId })
     });
     const body = await readJson<{ publicAccessToken?: unknown }>(response);

@@ -1,6 +1,6 @@
 # 模型设计器应用需求
 
-当前交付：[9/9 已交付]。状态真相源为 `stories/<domain>/MODEL-US-*.md` 的 YAML `status`，其余视图由故事派生。
+当前交付：[8/10 已交付]。状态真相源为 `stories/<domain>/MODEL-US-*.md` 的 YAML `status`，其余视图由故事派生。
 
 ## 当前范围
 
@@ -12,7 +12,7 @@
 - 用户在两轮之间手动做的修改会回读给智能体。
 - 智能体的产出只写进 AI 分支，由用户审阅后合并。
 
-浏览器本地 RxDB 仍是模型真相源，见 [D-03](decisions.md#d-03本地模型是真相源)。
+浏览器本地 RxDB 仍是模型真相源，见 [D-03](decisions.md#d-03本地模型是真相源)。目前没有登录，Worker 的 API 对所有访问者开放、暂不限制，见 [D-12](decisions.md#d-12去掉登录api-暂不限制)。
 
 本目录是产品根（即本仓库根）的产品级需求唯一真相源，覆盖三个 Nx 应用（`apps/web`、`apps/api`、`apps/agent`）、浏览器 E2E 项目 `apps/web-e2e` 与私有包 `packages/model-ops`，见 [D-09](decisions.md#d-09产品根目录与按运行时拆分) 与 [MODEL-US-003](stories/platform/MODEL-US-003-product-root.md)。范围依据见 [decisions](decisions.md)，调研结论见 [rendi 与 Trigger.dev 调研](plans/agent-harness-research.md)。
 

@@ -24,8 +24,3 @@ test('Worker 只监听本机回环地址，Web 开发代理默认转发到它', 
   const proxy = await readFile(path.join(product, 'apps/web/proxy.conf.cjs'), 'utf8');
   assert.ok(proxy.includes(`'${workerUrl}'`), proxy);
 });
-
-test('本地 Auth 的站点地址指向 Web 入口', async () => {
-  const compose = await readFile(path.join(product, 'infra/supabase/docker-compose.yml'), 'utf8');
-  assert.match(compose, new RegExp(`GOTRUE_SITE_URL: ${webUrl}\\n`));
-});

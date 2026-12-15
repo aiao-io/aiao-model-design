@@ -212,15 +212,13 @@ export const AI_DRAWER_ADAPTER = new InjectionToken<AiDrawerAdapter>('AI_DRAWER_
 export type AgentConfig = { enabled: true; apiUrl: string; task: string } | { enabled: false };
 
 /**
- * 智能体网关：查询配置、当前用户，为会话签发 Trigger.dev 令牌。
+ * 智能体网关：查询配置，为会话签发 Trigger.dev 令牌。
  *
- * 独立部署时由 Worker 的 `/api/agent/*` 与 `/bff/auth/session` 实现；未注入时设计器禁用 AI 入口。
+ * 独立部署时由 Worker 的 `/api/agent/*` 实现，目前不需要登录；未注入时设计器禁用 AI 入口。
  */
 export interface AgentGateway {
   config(): Promise<AgentConfig>;
-  /** 当前登录用户的 ID，未登录时为 `null`。 */
-  currentUserId(): Promise<string | null>;
-  /** 为本人的会话创建或刷新令牌。 */
+  /** 为会话创建或刷新令牌。 */
   session(chatId: string): Promise<{ publicAccessToken: string }>;
 }
 

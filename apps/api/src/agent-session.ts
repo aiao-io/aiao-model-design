@@ -97,16 +97,15 @@ async function tokenResponse(upstream: Response): Promise<Response> {
 }
 
 /**
- * 为已登录用户创建或刷新会话令牌。
+ * 为 `chatId` 创建或刷新会话令牌。
  *
- * `chatId` 必须以 `md-<用户 ID>-` 开头；同一 `chatId` 重复调用是幂等的，每次都返回新令牌，
- * 所以创建会话与刷新令牌共用这一个入口。浏览器的 `clientData` 不写进会话行，每轮快照走消息元数据。
+ * 目前没有登录，也不限制谁可以申请：令牌只按 `chatId` 授权，`chatId` 里随机的会话 ID 就是唯一的凭据。
+ * 同一 `chatId` 重复调用是幂等的，每次都返回新令牌，所以创建会话与刷新令牌共用这一个入口。
+ * 浏览器的 `clientData` 不写进会话行，每轮快照走消息元数据。
  */
-export async function startAgentSession(request: Request, env: AgentEnvironment, userId: string): Promise<Response> {
+export async function startAgentSession(request: Request, env: AgentEnvironment): Promise<Response> {
   const chatId = await readChatId(request);
-  const prefix = `md-${userId}-`;
-  if (!chatId || chatId === prefix) return failure('validation', 'Invalid chat id', 400);
-  if (!chatId.startsWith(prefix)) return failure('unauthorized', 'Chat belongs to another user', 403);
+  if (!chatId) return failure('validation', 'Invalid chat id', 400);
   const config = configOf(env);
   if (!config) return failure('server', 'Model agent is not configured', 503);
   const problem = developmentKeyProblem(config, request);

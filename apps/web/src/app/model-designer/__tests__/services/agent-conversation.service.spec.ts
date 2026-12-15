@@ -223,7 +223,6 @@ describe('AgentConversationService', () => {
     };
     gateway = {
       config: async () => ({ enabled: true, apiUrl: 'https://trigger.example.com', task: 'model-designer' }),
-      currentUserId: async () => 'user-1',
       session: async () => ({ publicAccessToken: 'pat' })
     };
   });
@@ -233,15 +232,24 @@ describe('AgentConversationService', () => {
   });
 
   it.each([
-    ['没有注入网关', null, 'unconfigured'],
-    ['Worker 未配置', { ...({} as AgentGateway), config: async () => ({ enabled: false }) }, 'unconfigured'],
-    ['未登录', undefined, 'signed-out']
-  ] as const)('%s时 AI 入口不可用', async (_name, override, expected) => {
-    if (expected === 'signed-out') gateway.currentUserId = async () => null;
-    const service = setup({ gateway: override === undefined ? gateway : (override as AgentGateway | null) });
+    ['没有注入网关', null],
+    ['Worker 未配置', { ...({} as AgentGateway), config: async () => ({ enabled: false }) }]
+  ] as const)('%s时 AI 入口不可用', async (_name, override) => {
+    const service = setup({ gateway: override as AgentGateway | null });
     await ready(service);
-    expect(service.notice()).toBe(expected);
+    expect(service.notice()).toBe('unconfigured');
     expect(service.noticeDetail()).toBeNull();
+  });
+
+  it('Worker 配置可用时不需要登录，入口直接就绪', async () => {
+    const service = setup();
+    await ready(service);
+    expect(service.availability()).toEqual({
+      kind: 'ready',
+      apiUrl: 'https://trigger.example.com',
+      task: 'model-designer'
+    });
+    expect(service.notice()).toBeNull();
   });
 
   it('网关报错时说明不可用，并带上网关给出的原因', async () => {
@@ -255,7 +263,7 @@ describe('AgentConversationService', () => {
     expect(service.noticeDetail()).toBe('down');
   });
 
-  it('新会话连接本人的 chatId，发送时带上快照，工具输出写进 AI 分支并在轮末保存', async () => {
+  it('新会话以 md-<会话 ID> 作 chatId，发送时带上快照，工具输出写进 AI 分支并在轮末保存', async () => {
     const service = setup();
     await ready(service);
     await service.createSession();
@@ -263,7 +271,7 @@ describe('AgentConversationService', () => {
     expect(transport.options).toMatchObject({
       apiUrl: 'https://trigger.example.com',
       task: 'model-designer',
-      chatId: 'md-user-1-conversation-1'
+      chatId: 'md-conversation-1'
     });
     transport.responses.push(
       turn(
@@ -315,7 +323,7 @@ describe('AgentConversationService', () => {
   });
 
   it('AI 入口不可用时发送不建会话', async () => {
-    gateway.currentUserId = async () => null;
+    gateway.config = async () => ({ enabled: false });
     const service = setup();
     await ready(service);
     await service.send('设计一个博客');
@@ -912,13 +920,21 @@ describe('AgentConversationService', () => {
     expect(NEW_SESSION_NAME).toBe('新会话');
   });
 
-  it('登录后重新确认可用状态并打开已选会话', async () => {
-    gateway.currentUserId = async () => null;
+  it('网关恢复后重新确认可用状态，并打开已选的会话', async () => {
+    await repository.create('design-1', '待重试');
+    gateway.config = async () => {
+      throw new Error('down');
+    };
     const service = setup();
     await ready(service);
-    await repository.create('design-1', '待登录');
-    gateway.currentUserId = async () => 'user-1';
+    await vi.waitFor(() => expect(service.sessions().map(item => item.id)).toContain('conversation-1'));
+    service.selectSession('conversation-1');
+    expect(service.notice()).toBe('unavailable');
+    expect(transports).toHaveLength(0);
+    gateway.config = async () => ({ enabled: true, apiUrl: 'https://trigger.example.com', task: 'model-designer' });
     await service.refreshAvailability();
     expect(service.notice()).toBeNull();
+    expect(transports).toHaveLength(1);
+    expect(transports[0].options.chatId).toBe('md-conversation-1');
   });
 });

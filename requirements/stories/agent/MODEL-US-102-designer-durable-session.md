@@ -5,7 +5,7 @@ status: Done
 priority: High
 epic: MODEL-EPIC-001
 created: 2026-11-11
-updated: 2026-11-15
+updated: 2026-12-15
 tags: [agent, designer, angular, branch]
 dependsOn: [MODEL-US-002, MODEL-US-101]
 capabilities: [rxdb:US-301]
@@ -38,13 +38,13 @@ capabilities: [rxdb:US-301]
 
 | #   | 前置条件                         | 操作                                             | 预期结果                                                                                       | 状态 |
 | --- | -------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------- | ---- |
-| 1   | 已登录，AI 可用                  | 在 AI 面板发送建模需求                           | 首个写入工具的输出到达时 fork AI 分支，每个工具输出的 ops 按到达顺序各自作为一个事务写入       | ✅   |
+| 1   | AI 可用                          | 在 AI 面板发送建模需求                           | 首个写入工具的输出到达时 fork AI 分支，每个工具输出的 ops 按到达顺序各自作为一个事务写入       | ✅   |
 | 2   | 同一工具输出因重连或重放再次到达 | 处理消息                                         | 同一 `toolCallId` 只写入一次                                                                   | ✅   |
 | 3   | 一轮进行中                       | 刷新页面后重新打开该会话                         | 消息与流游标恢复，流从游标继续；已写入的 ops 不重复，漏写的补写                                | ✅   |
 | 4   | AI 分支已有写入                  | 合并或丢弃                                       | 合并后父分支包含 AI 写入；丢弃后模型回到 fork 前，对话记录保留                                 | ✅   |
 | 5   | 一轮进行中                       | 点击停止                                         | 本轮中止，已写入的 ops 留在 AI 分支                                                            | ✅   |
 | 6   | 存在迁移前的本地会话             | 打开该会话                                       | 历史消息只读展示，不能继续发送                                                                 | ✅   |
-| 7   | 未登录或 Worker 返回不可用       | 打开 AI 面板                                     | 入口禁用并说明原因，不发请求                                                                   | ✅   |
+| 7   | AI 未配置或 Worker 返回不可用    | 打开 AI 面板                                     | 入口禁用并说明原因，不发请求                                                                   | ✅   |
 | 8   | 代码仓库                         | 检索旧链路模块                                   | 旧的增量 JSON 解析、变更块解析与旧接口适配器全部删除，无残留引用                               | ✅   |
 | 9   | 本地                             | 运行应用 lint、类型检查、单测与构建              | 全部通过                                                                                       | ✅   |
 | 10  | 自建实例 + 真实 DeepSeek         | 真实浏览器生成一个模型并合并                     | 画布逐步出现实体，合并后模型与 AI 分支一致（真实环境）                                         | ✅   |
@@ -52,11 +52,11 @@ capabilities: [rxdb:US-301]
 | 12  | 本地存储或实例调用出错           | 保存会话、写入工具输出、加载会话列表、停止或合并 | 面板显示失败原因，不留未处理的拒绝；本轮对话先于回读基线保存，读模型失败也不丢对话             | ✅   |
 | 13  | 一轮正在准备或进行               | 连按发送                                         | 只发出一条消息                                                                                 | ✅   |
 
-验收证据入口：`__tests__/services/agent-conversation.service.spec.ts`（假传输按脚本回放片段）、`__tests__/integration/agent-model-store.spec.ts` 与 `agent-branch-repository.spec.ts`（真实 SQLite）、`services/agent-messages.spec.ts`。#3、#10、#11 在本机自建实例 + 真实 DeepSeek 上用真实浏览器验收：中途刷新后从游标续流，刷新后才到达的索引写进了同一条 AI 分支并随合并进入 main；合并前后画布上的实体卡片与连线逐项一致。登录使用本地 Supabase 的真实账号，见[验收台账](../../verification-report.md)。
+验收证据入口：`__tests__/services/agent-conversation.service.spec.ts`（假传输按脚本回放片段）、`__tests__/integration/agent-model-store.spec.ts` 与 `agent-branch-repository.spec.ts`（真实 SQLite）、`services/agent-messages.spec.ts`。#3、#10、#11 在本机自建实例 + 真实 DeepSeek 上用真实浏览器验收：中途刷新后从游标续流，刷新后才到达的索引写进了同一条 AI 分支并随合并进入 main；合并前后画布上的实体卡片与连线逐项一致。这些真实环境验收当时经已移除的登录流程进入设计器，其结论只关乎会话流、AI 分支与合并；去掉登录之后的整条链路由 [MODEL-US-005](../platform/MODEL-US-005-remove-login-open-api.md) #12、#13 验收，尚未执行。见[验收台账](../../verification-report.md)。
 
 ## 技术笔记
 
-`chatId` 为 `md-<用户 ID>-<AgentConversation.id>`，Worker 据此判定归属（D-06）。每次发送前先等写入队列排空，再直接查库构建当前分支的快照，经 `transport.setClientData` 随本轮元数据发出。工具输出在传输层被观察到（`watchTransport`），新发送与刷新后的续流都经过这里。写入器用 `entityManager.instantiate` 按操作里的 ID 建行，修改与删除按 ID 直接读库，整批一个 `mutations` 事务，不读可能滞后的界面信号；新实体的画布位置沿用 `calculateLayout`。每轮结束时先保存消息与只含 `publicAccessToken`、`lastEventId` 的游标，再记下回读基线，刷新后由服务端判断这一轮是否仍在进行。
+`chatId` 为 `md-<AgentConversation.id>`，Worker 只校验格式、不判定归属（D-06、D-12）。每次发送前先等写入队列排空，再直接查库构建当前分支的快照，经 `transport.setClientData` 随本轮元数据发出。工具输出在传输层被观察到（`watchTransport`），新发送与刷新后的续流都经过这里。写入器用 `entityManager.instantiate` 按操作里的 ID 建行，修改与删除按 ID 直接读库，整批一个 `mutations` 事务，不读可能滞后的界面信号；新实体的画布位置沿用 `calculateLayout`。每轮结束时先保存消息与只含 `publicAccessToken`、`lastEventId` 的游标，再记下回读基线，刷新后由服务端判断这一轮是否仍在进行。
 
 数据库的检出分支会持久化：fork 之后没合并就刷新，重新打开时仍停在 AI 分支上。所以 fork 时把分支、父分支与 fork 前的快照写进 `AgentBranch`（`log: false`），合并或丢弃后删除；服务启动时若当前检出的是 AI 分支，就按这条记录恢复预览，首次写入前先等恢复完成，免得在 AI 分支上再 fork 一层。发送、回答、重试从调用起就算忙，准备这一轮（等写入队列、读快照）时连点也不会重复提交。用户操作与后台收尾的失败都显示在面板上。
 

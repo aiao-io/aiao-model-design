@@ -22,7 +22,7 @@ async function fixture(t, { devVars, agentEnv }) {
 }
 
 function trigger(apiUrl, secretKey) {
-  return `SUPABASE_URL="https://remote.supabase.co"\nTRIGGER_API_URL="${apiUrl}"\nTRIGGER_SECRET_KEY="${secretKey}"\n`;
+  return `TRIGGER_API_URL="${apiUrl}"\nTRIGGER_SECRET_KEY="${secretKey}"\n`;
 }
 
 function triggerKey(secretKey) {
@@ -31,8 +31,8 @@ function triggerKey(secretKey) {
 
 test('没有 .dev.vars 或其中没有 Trigger.dev 配置时不启用 AI', async t => {
   assert.deepEqual(await agentEnvironment({ ...(await fixture(t, {})), env: {} }), { mode: 'disabled' });
-  const onlyAuth = await fixture(t, { devVars: 'SUPABASE_URL="https://remote.supabase.co"\nDEEPSEEK_MODEL="x"\n' });
-  assert.deepEqual(await agentEnvironment({ ...onlyAuth, env: {} }), { mode: 'disabled' });
+  const onlyUnrelated = await fixture(t, { devVars: 'CUSTOM_FLAG="1"\n' });
+  assert.deepEqual(await agentEnvironment({ ...onlyUnrelated, env: {} }), { mode: 'disabled' });
 });
 
 test('生产、预发与预览环境的密钥使用实例上已部署的智能体', async t => {

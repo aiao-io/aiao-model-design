@@ -1,7 +1,7 @@
 import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
-import { productRoot } from '../supabase/supabase-local.mjs';
+import { productRoot } from '../trigger/trigger-local.mjs';
 
 const defaults = {
   devVarsFile: resolve(productRoot, 'apps/api/.dev.vars'),

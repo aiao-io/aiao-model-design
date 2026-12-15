@@ -8,15 +8,15 @@ import type { AgentTransport } from '../app/model-designer/services/agent-transp
 /**
  * 夹具开关：写进 localStorage 后刷新页面生效。
  *
- * - `ready`（默认）：已登录、智能体可用
- * - `signed-out` / `unconfigured` / `unavailable`：AI 入口不可用的三种原因
+ * - `ready`（默认）：智能体可用
+ * - `unconfigured` / `unavailable`：AI 入口不可用的两种原因
  */
 export const AGENT_FIXTURE_MODE_KEY = 'md-agent-fixture';
 
 /** 流式片段之间的间隔倍数，写进 localStorage 后刷新生效；截图或手动预览时调大。 */
 export const AGENT_FIXTURE_SPEED_KEY = 'md-agent-fixture-speed';
 
-type FixtureMode = 'ready' | 'signed-out' | 'unconfigured' | 'unavailable';
+type FixtureMode = 'ready' | 'unconfigured' | 'unavailable';
 
 function readSetting(key: string): string | null {
   try {
@@ -28,7 +28,7 @@ function readSetting(key: string): string | null {
 
 function fixtureMode(): FixtureMode {
   const value = readSetting(AGENT_FIXTURE_MODE_KEY);
-  return value === 'signed-out' || value === 'unconfigured' || value === 'unavailable' ? value : 'ready';
+  return value === 'unconfigured' || value === 'unavailable' ? value : 'ready';
 }
 
 function fixtureSpeed(): number {
@@ -36,7 +36,7 @@ function fixtureSpeed(): number {
   return Number.isFinite(value) && value > 0 ? value : 1;
 }
 
-/** 脚本化的网关：不发请求，按夹具开关回答配置与登录状态。 */
+/** 脚本化的网关：不发请求，按夹具开关回答配置。 */
 export class ScriptedAgentGateway implements AgentGateway {
   readonly #mode = fixtureMode();
 
@@ -44,10 +44,6 @@ export class ScriptedAgentGateway implements AgentGateway {
     if (this.#mode === 'unavailable') throw new Error('Worker 配置了开发环境密钥');
     if (this.#mode === 'unconfigured') return { enabled: false };
     return { enabled: true, apiUrl: 'https://agent.fixture.invalid', task: 'model-designer' };
-  }
-
-  async currentUserId(): Promise<string | null> {
-    return this.#mode === 'signed-out' ? null : 'fixture-designer';
   }
 
   async session(): Promise<{ publicAccessToken: string }> {

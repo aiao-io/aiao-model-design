@@ -1,8 +1,8 @@
 ---
 id: MODEL-EPIC-001
-status: Done
+status: In Progress
 startDate: 2026-11-11
-targetDate: 2026-12-14
+targetDate: TBD
 owner: jimmy
 ---
 
@@ -15,12 +15,13 @@ owner: jimmy
 ## 目标
 
 - [x] 应用需求独立管理，门禁约束状态、引用与派生视图（[MODEL-US-001](../stories/platform/MODEL-US-001-application-requirements.md)）。
-- [x] Worker 只负责登录与会话签发，智能体部署到自建 Trigger.dev，旧接口删除（[MODEL-US-002](../stories/platform/MODEL-US-002-trigger-session-gateway.md)）。
+- [x] Worker 只负责静态资源与会话签发，智能体部署到自建 Trigger.dev，旧接口删除（[MODEL-US-002](../stories/platform/MODEL-US-002-trigger-session-gateway.md)）。
 - [x] 建模通过自带校验的工具完成，关系成对、引用按名称、错误回到模型（[MODEL-US-101](../stories/agent/MODEL-US-101-modeling-tools-agent.md)）。
 - [x] 设计器接入持久会话，工具产出幂等写入 AI 分支，刷新可续（[MODEL-US-102](../stories/agent/MODEL-US-102-designer-durable-session.md)）。
 - [x] 两轮之间的手动修改回读给智能体（[MODEL-US-103](../stories/agent/MODEL-US-103-manual-edit-readback.md)）。
 - [x] 需求不清时先提问再建模（[MODEL-US-104](../stories/agent/MODEL-US-104-clarifying-questions.md)）。
 - [x] AI 面板打开即可对话，按发生顺序呈现回复与操作，在面板里审阅、合并或丢弃 AI 的修改（[MODEL-US-105](../stories/agent/MODEL-US-105-chat-panel-experience.md)）。
+- [ ] 去掉登录，API 暂不限制访问；访问控制留到需要时再设计，去掉登录后的真实环境验收待做（[MODEL-US-005](../stories/platform/MODEL-US-005-remove-login-open-api.md)）。
 
 ## 故事
 
@@ -33,6 +34,7 @@ owner: jimmy
 - [MODEL-US-103 手动修改回读](../stories/agent/MODEL-US-103-manual-edit-readback.md) (Medium)
 - [MODEL-US-104 需求澄清提问](../stories/agent/MODEL-US-104-clarifying-questions.md) (Medium)
 - [MODEL-US-105 AI 对话面板体验](../stories/agent/MODEL-US-105-chat-panel-experience.md) (High)
+- [MODEL-US-005 移除登录，API 暂不限制访问](../stories/platform/MODEL-US-005-remove-login-open-api.md) (High)
 
 ## 非目标
 

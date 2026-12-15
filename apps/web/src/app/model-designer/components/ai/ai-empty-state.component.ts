@@ -1,14 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
-import {
-  ChevronRight,
-  CloudOff,
-  Lock,
-  LucideAngularModule,
-  MessageSquareText,
-  PlugZap,
-  Sparkles
-} from 'lucide-angular';
+import { ChevronRight, CloudOff, LucideAngularModule, MessageSquareText, PlugZap, Sparkles } from 'lucide-angular';
 import { MODEL_DESIGNER_TRANSLATIONS } from '../../i18n/translations';
 import type { AgentNotice } from '../../services/agent-conversation.service';
 import type { ChatSessionItem } from './ai-session-list.component';
@@ -20,7 +12,7 @@ const RECENT_LIMIT = 3;
  * 新对话的空状态
  *
  * AI 可用时给出与模型状态相关的建议（空模型给建模示例，已有实体给解释与检查）和最近的对话；
- * AI 入口不可用时只说明原因，并给出对应的操作（登录、重试）。
+ * AI 入口不可用时只说明原因，并给出对应的操作（重试）。
  */
 @Component({
   selector: 'lib-ai-empty-state',
@@ -33,16 +25,6 @@ const RECENT_LIMIT = 3;
           <div class="text-base-content/60 m-auto flex items-center gap-2 text-sm" role="status">
             <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
             {{ t().ai.noticeLoading }}
-          </div>
-        }
-        @case ('signed-out') {
-          <div class="m-auto flex max-w-xs flex-col items-center gap-3 text-center">
-            <span class="bg-base-200 text-base-content/60 flex h-12 w-12 items-center justify-center rounded-2xl">
-              <lucide-icon [img]="LockIcon" aria-hidden="true" size="22" />
-            </span>
-            <h2 class="text-base font-semibold">{{ t().ai.noticeSignedOutTitle }}</h2>
-            <p class="text-base-content/60 text-sm leading-6">{{ t().ai.noticeSignedOutBody }}</p>
-            <a class="btn btn-primary btn-sm mt-1" href="/login.html">{{ t().ai.signIn }}</a>
           </div>
         }
         @case ('unconfigured') {
@@ -131,7 +113,6 @@ const RECENT_LIMIT = 3;
 export class AiEmptyStateComponent {
   protected readonly t = inject(MODEL_DESIGNER_TRANSLATIONS);
   protected readonly SparklesIcon = Sparkles;
-  protected readonly LockIcon = Lock;
   protected readonly PlugIcon = PlugZap;
   protected readonly CloudOffIcon = CloudOff;
   protected readonly ChatIcon = MessageSquareText;

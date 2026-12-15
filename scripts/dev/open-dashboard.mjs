@@ -1,7 +1,7 @@
 // nx dev 的最后一步：全部服务就绪后打开开发导航，然后保持运行。设 AIAO_DEV_OPEN=false 不打开浏览器。
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { run } from '../supabase/supabase-local.mjs';
+import { run } from '../trigger/trigger-local.mjs';
 import { keepRunning } from './keep-running.mjs';
 import { dashboardUrl } from './services.mjs';
 

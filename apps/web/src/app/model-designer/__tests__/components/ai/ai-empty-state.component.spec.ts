@@ -77,14 +77,6 @@ describe('AiEmptyStateComponent', () => {
     expect(buttons()).toHaveLength(0);
   });
 
-  it('未登录时说明原因并给出登录入口', () => {
-    const { host, buttons } = render({ notice: 'signed-out', sessions });
-    expect(host.textContent).toContain(ai.noticeSignedOutTitle);
-    expect(host.textContent).toContain(ai.noticeSignedOutBody);
-    expect(host.querySelector('a[href="/login.html"]')?.textContent).toContain(ai.signIn);
-    expect(buttons()).toHaveLength(0);
-  });
-
   it('不可用时给出网关原因与重试', () => {
     const { host, events, buttons } = render({ notice: 'unavailable', noticeDetail: 'Worker 配置了开发环境密钥' });
     expect(host.textContent).toContain(ai.noticeUnavailableTitle);

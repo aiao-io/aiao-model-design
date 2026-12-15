@@ -1,11 +1,10 @@
-// nx dev 的准备步骤：在本机 Supabase 上准备测试账号，生成本地 Worker 的配置、密钥与开发导航页。
+// nx dev 的准备步骤：恢复本地 Trigger.dev 的 Development key，生成本地 Worker 的配置、密钥与开发导航页。
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { localEnvironment, productRoot } from '../supabase/supabase-local.mjs';
+import { productRoot } from '../trigger/trigger-local.mjs';
 import { agentEnvironment, agentSummary } from './agent-environment.mjs';
 import { recoverLocalAgentConfig } from './local-agent-config.mjs';
-import { developmentAccounts, seedDevelopmentAccounts } from './seed-accounts.mjs';
 import { dashboardUrl, services, webUrl, workerUrl } from './services.mjs';
 
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -18,25 +17,14 @@ export function renderDashboard(template, values) {
   });
 }
 
-function dashboardValues({ local, agent }) {
-  const [designer, reviewer] = developmentAccounts;
+function dashboardValues({ agent }) {
   const { label, note } = agentSummary(agent);
   const enabled = agent.mode !== 'disabled';
   return {
     DESIGNER_URL: `${webUrl}/model-designer/canvas`,
-    LOGIN_URL: `${webUrl}/login.html`,
     WEB_ADDRESS: `${services.web.host}:${services.web.port}`,
     WEB_PORT: services.web.port,
     WORKER_PORT: services.worker.port,
-    SUPABASE_URL: local.url,
-    SUPABASE_PORT: local.env.API_PORT,
-    DB_ADDRESS: `127.0.0.1:${local.env.DB_PORT}`,
-    DB_PASSWORD: local.env.POSTGRES_PASSWORD,
-    DB_URL: local.databaseUrl,
-    DESIGNER_EMAIL: designer.email,
-    DESIGNER_PASSWORD: designer.password,
-    REVIEWER_EMAIL: reviewer.email,
-    REVIEWER_PASSWORD: reviewer.password,
     AGENT_MODE: agent.mode,
     AGENT_LABEL: label,
     AGENT_NOTE: note,
@@ -55,11 +43,13 @@ async function writePrivate(file, content) {
  * 生成本地 Worker 的配置、密钥与导航页，都写在忽略的 `apps/api/.wrangler/local-dev/` 下，
  * 不改 `apps/api/.dev.vars` 与 `wrangler.jsonc`。本地 Worker 在根路径提供导航页，不需要先构建 web。
  *
+ * 这里的 `.dev.vars` 只含 Trigger.dev 的 `TRIGGER_API_URL` 与 `TRIGGER_SECRET_KEY`。
+ * 未启用 AI 时仍会写出它，内容为空：覆盖上一次留下的密钥，Worker 拿不到 Trigger.dev 配置，设计器禁用 AI 入口。
+ *
  * @param root 产品根目录
- * @param options.local `localEnvironment()` 的结果
- * @param options.agent `agentEnvironment()` 的结果；未启用时 Worker 拿不到 Trigger.dev 配置
+ * @param options.agent `agentEnvironment()` 的结果
  */
-export async function writeDevelopmentConfig(root, { local, agent }) {
+export async function writeDevelopmentConfig(root, { agent }) {
   const api = resolve(root, 'apps/api');
   const directory = resolve(api, '.wrangler/local-dev');
   const assets = resolve(directory, 'assets');
@@ -74,29 +64,24 @@ export async function writeDevelopmentConfig(root, { local, agent }) {
   };
   await mkdir(assets, { recursive: true });
   const template = await readFile(new URL('./dashboard.html', import.meta.url), 'utf8');
-  await writePrivate(resolve(assets, 'index.html'), renderDashboard(template, dashboardValues({ local, agent })));
+  await writePrivate(resolve(assets, 'index.html'), renderDashboard(template, dashboardValues({ agent })));
   await writeFile(resolve(assets, '_headers'), '/*\n  Cache-Control: no-store\n  Referrer-Policy: no-referrer\n');
   await writeFile(resolve(directory, 'wrangler.json'), `${JSON.stringify(config, null, 2)}\n`);
-  const secrets = { SUPABASE_URL: local.url, SUPABASE_ANON_KEY: local.env.ANON_KEY };
-  if (agent.mode !== 'disabled')
-    Object.assign(secrets, { TRIGGER_API_URL: agent.apiUrl, TRIGGER_SECRET_KEY: agent.secretKey });
-  const lines = Object.entries(secrets).map(([name, value]) => `${name}=${JSON.stringify(value)}`);
-  await writePrivate(resolve(directory, '.dev.vars'), `${lines.join('\n')}\n`);
+  const secrets =
+    agent.mode === 'disabled' ? {} : { TRIGGER_API_URL: agent.apiUrl, TRIGGER_SECRET_KEY: agent.secretKey };
+  const lines = Object.entries(secrets).map(([name, value]) => `${name}=${JSON.stringify(value)}\n`);
+  await writePrivate(resolve(directory, '.dev.vars'), lines.join(''));
 }
 
 async function main() {
-  const local = await localEnvironment();
   const recovery = await recoverLocalAgentConfig();
   if (recovery.status === 'recovered') console.log('已从本地 Trigger.dev 恢复 Development key 与项目 ref。');
   if (recovery.status === 'not-found')
     console.log('本地 Trigger.dev 没有可恢复的 Development key；首次使用需先创建项目并签发 key。');
   const agent = await agentEnvironment();
-  await seedDevelopmentAccounts(local);
-  await writeDevelopmentConfig(productRoot, { local, agent });
+  await writeDevelopmentConfig(productRoot, { agent });
   console.log(`本地开发配置已准备：开发导航 ${dashboardUrl}`);
-  console.log(
-    `Web ${webUrl} · Worker ${workerUrl} · Supabase Auth ${local.url}/auth/v1 · AI 智能体：${agentSummary(agent).label}`
-  );
+  console.log(`Web ${webUrl} · Worker ${workerUrl} · AI 智能体：${agentSummary(agent).label}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

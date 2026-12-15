@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { productRoot } from '../supabase/supabase-local.mjs';
+import { productRoot } from '../trigger/trigger-local.mjs';
 import { agentEnvironment, agentSummary } from './agent-environment.mjs';
 import { keepRunning } from './keep-running.mjs';
 import { recoverLocalAgentConfig } from './local-agent-config.mjs';

@@ -65,7 +65,7 @@ const harnesses: { close(): Promise<void> }[] = [];
 
 function start(model: MockLanguageModelV4, clientData: AgentClientData | undefined, continuation = false) {
   const harness = mockChatAgent(modelDesignerAgent, {
-    chatId: 'md-user-1-session-1',
+    chatId: 'md-session-1',
     clientData,
     continuation,
     setupLocals: ({ set }) => set(languageModelKey, model)

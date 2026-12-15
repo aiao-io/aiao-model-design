@@ -75,7 +75,7 @@ describe('AiChatPanelComponent', () => {
     expect(host.querySelector('header h2')?.textContent?.trim()).toBe(ai.newChat);
     expect(host.querySelector('lib-ai-empty-state')).not.toBeNull();
     expect((host.querySelector('textarea') as HTMLTextAreaElement).disabled).toBe(false);
-    expect(host.querySelector(`a[aria-label="${ai.account}"]`)?.getAttribute('href')).toBe('/login.html');
+    expect(host.querySelector('a')).toBeNull();
   });
 
   it('点建议填进输入框并聚焦，发送后发出消息', () => {
@@ -167,11 +167,12 @@ describe('AiChatPanelComponent', () => {
   });
 
   it('AI 入口不可用时空状态说明原因，输入框禁用并以原因作提示', () => {
-    const { host } = render({ notice: 'signed-out' });
+    const { host } = render({ notice: 'unconfigured' });
     const textarea = host.querySelector('textarea') as HTMLTextAreaElement;
     expect(textarea.disabled).toBe(true);
-    expect(textarea.placeholder).toBe(ai.noticeSignedOutTitle);
-    expect(host.querySelector('a[href="/login.html"]')).not.toBeNull();
+    expect(textarea.placeholder).toBe(ai.noticeUnconfiguredTitle);
+    expect(host.textContent).toContain(ai.noticeUnconfiguredBody);
+    expect(host.querySelector('a')).toBeNull();
   });
 
   it('旧会话只读：显示消息与说明，输入框禁用', () => {

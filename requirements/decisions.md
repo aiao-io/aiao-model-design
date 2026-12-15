@@ -6,7 +6,7 @@
 
 ## D-02：智能体运行在自建 Trigger.dev，Worker 只签发会话
 
-建模 AI 改为 Trigger.dev 的 `chat.agent` 持久会话，实例为自建部署（Docker 自托管的 webapp 与 worker）。Cloudflare Worker 只保留三件事：静态资源、Supabase 登录会话、为已登录用户签发 Trigger.dev 会话令牌（以 `TRIGGER_SECRET_KEY` 调用实例的 `POST /api/v1/sessions`）。浏览器拿到会话令牌后直接与实例的会话流通信。
+建模 AI 改为 Trigger.dev 的 `chat.agent` 持久会话，实例为自建部署（Docker 自托管的 webapp 与 worker）。Cloudflare Worker 只保留两件事：静态资源、为 `chatId` 签发 Trigger.dev 会话令牌（以 `TRIGGER_SECRET_KEY` 调用实例的 `POST /api/v1/sessions`）；不做登录，见 [D-12](#d-12去掉登录api-暂不限制)。浏览器拿到会话令牌后直接与实例的会话流通信。
 
 旧的 `POST /api/ai/model/generate` / `POST /api/ai/model/chat` 与客户端的增量 JSON 解析链路整体删除，不保留兜底。未配置 Trigger.dev 时，Worker 的 `GET /api/agent/config` 返回不可用，设计器禁用 AI 入口，与未注入远程 schema 等适配器时的处理一致。
 
@@ -36,7 +36,7 @@
 - 不依赖跨 run 的内存状态。草稿不放 `chat.local`：`tools` 选项每轮以本轮快照新建草稿并绑定工具（D-03）。
 - 会话流使用实例自带的 s2-lite（realtime streams v2），无需额外配置。
 
-会话归属由 Worker 判定：`chatId` 必须以 `md-<Supabase 用户 ID>-` 开头，Worker 只为本人的 `chatId` 签发令牌。令牌按会话授权，读写仅限该会话。
+Worker 不判定会话归属（[D-12](#d-12去掉登录api-暂不限制)）：`chatId` 是浏览器生成的 `md-<本地会话 ID>`，Worker 只校验它的格式。令牌按会话授权，读写仅限该会话。
 
 ## D-07：验收分层
 
@@ -62,10 +62,10 @@ AI 面板的界面交互（2026-12-14，[MODEL-US-105](stories/agent/MODEL-US-10
 
 2026-11-12 用户拍板（AskUserQuestion），参照 aiao-media 的 `nx dev`：
 
-- **登录走本地 Supabase（Docker）**，不用模拟认证，也不沿用 `.dev.vars` 里的远端项目。只起登录需要的 Postgres、GoTrue 与 Kong（与 Supabase 一样校验 apikey、剥掉 `/auth/v1/` 前缀），放在产品根 `infra/supabase/`。端口固定为 54421、54422，与 aiao-media 的 543xx 错开；凭据首次运行时随机生成。设计器只用已有账号登录，所以关闭注册，两个测试账号经管理接口创建并确认。
-- **智能体按密钥类型自动接入**：未配置 `TRIGGER_SECRET_KEY` 时，开发启动先从本地 Trigger 数据库恢复唯一的 Development key 与项目 ref，回填忽略文件；无 key 时禁用 AI，多项目无法唯一选择时明确报错。开发环境密钥（`tr_dev_`）默认连接本地 `http://127.0.0.1:8030` 并顺带启动 `trigger dev`（用 README 约定的 `self-hosted` 登录配置或 `TRIGGER_ACCESS_TOKEN`，需要 `.env.agent`）；其他环境密钥必须显式配置实例地址，并使用实例上已部署的版本。配置无效时在启动服务前报错，不当作未配置。本地开发由 `trigger-up` 自动拉起官方 Docker 自托管栈；首次建项目、登录控制台与创建 Development API key 保留为一次性人工初始化，之后 `nx dev` 自动恢复并复用。
+- **智能体按密钥类型自动接入**：未配置 `TRIGGER_SECRET_KEY` 时，开发启动先从本地 Trigger 数据库恢复唯一的 Development key 与项目 ref，回填忽略文件；无 key 时禁用 AI，多项目无法唯一选择时明确报错。开发环境密钥（`tr_dev_`）默认连接本地 `http://127.0.0.1:8030` 并顺带启动 `trigger dev`（用 README 约定的 `self-hosted` 登录配置或 `TRIGGER_ACCESS_TOKEN`，需要 `.env.agent`）；其他环境密钥必须显式配置实例地址，并使用实例上已部署的版本。配置无效时在启动服务前报错，不当作未配置。本地开发由 `trigger-up` 自动拉起官方 Docker 自托管栈；首次建项目、登录 Trigger.dev 控制台与创建 Development API key 保留为一次性人工初始化，之后 `nx dev` 自动恢复并复用。
+- **本地不需要账号服务**：设计器与 Worker 都没有登录（[D-12](#d-12去掉登录api-暂不限制)），本地环境只有 Worker、Web 与自托管 Trigger.dev 栈。原先为登录起的本地 Supabase（Postgres、GoTrue 与 Kong）、测试账号与导航页上的数据库连接都已删除。
 
-开发导航由本地 Worker 在根路径提供：`dev-config` 把 Worker 的静态资源目录换成生成的导航页，Web 走 Angular 开发服务器，把 `/api/**`、`/bff/**` 代理给 Worker，所以 `nx dev` 不需要先构建 web。Web 4400、Worker 8788 两个端口固定，被占用时报错退出，不自动换端口。导航页含测试账号与本地数据库密码，只由绑定 127.0.0.1 的 Worker 提供，不进 web 构建产物，也不含任何服务端密钥。
+开发导航由本地 Worker 在根路径提供：`dev-config` 把 Worker 的静态资源目录换成生成的导航页，Web 走 Angular 开发服务器，把 `/api/**` 代理给 Worker，所以 `nx dev` 不需要先构建 web。Web 4400、Worker 8788 两个端口固定，被占用时报错退出，不自动换端口。导航页只由绑定 127.0.0.1 的本地 Worker 提供，不进 web 构建产物，也不含任何服务端密钥。
 
 ## D-11：取消版本管理功能，待重新设计
 
@@ -74,3 +74,16 @@ AI 面板的界面交互（2026-12-14，[MODEL-US-105](stories/agent/MODEL-US-10
 移除范围：`version-manager` 弹窗组件与其测试、`DesignDiffService` 与其测试、`ModelDesignService.rollback` 与二次确认文案、工具栏两处入口与 i18n 版本管理文案。`copy` 与快照克隆工具保留，复制设计不受影响；RxDB 自带的版本管理器插件（撤销/重做、AI 分支的 fork/merge/discard）不受影响，D-08 中「交给用户在版本管理里处理」同步改为「分支管理」。
 
 重新设计时的输入：平台 US-301 版本控制、AI 分支的 fork 记录恢复（D-08），以及 SQL 执行弹窗已有的 rollback-only 预检。
+
+## D-12：去掉登录，API 暂不限制
+
+2026-12-15 用户拍板：去掉登录功能，每个人都可以用 API，暂时不限制，未来再说。
+
+- **删掉的**：Worker 的 `/bff/auth/*`、Supabase 会话校验与 `SUPABASE_URL`、`SUPABASE_ANON_KEY` 绑定；web 的登录页、AI 面板里的账号入口、`AgentGateway.currentUserId` 与「未登录」状态；本地开发环境里只为登录而起的 Supabase 栈与测试账号。编辑与保存模型本来就不需要登录，不受影响。
+- **留下的**：`POST /api/agent/session` 只校验 `chatId` 的格式（`md-` 开头的安全字符），不看调用方；`chatId` 由浏览器按 `md-<本地会话 ID>` 生成。跨站的浏览器写请求仍被拒绝（403）。
+- **代价**：
+  - 没有归属。`chatId` 里的会话 ID 是唯一把会话令牌限定到一个会话的东西：知道某个 `chatId` 的人就能为它申请令牌，读写那个会话。会话 ID 是本地 RxDB 生成的 UUID v7（毫秒时间戳加 74 位随机数），无法枚举，但它不是专门为保密设计的密钥，不再有「Worker 只为本人签发」的保证。
+  - 任何能访问 Worker 的人都能用 Worker 的 `TRIGGER_SECRET_KEY` 在实例上创建会话，模型与算力费用对所有访问者敞开，没有配额，也没有限流。
+  - 同源检查只挡浏览器里的跨站页面，挡不住脚本直接调用。
+- **何时重看**：部署对公网开放，或费用开始要紧时。谁能用、怎么认证、配额多少，都留到那时设计（见 [future-requirements](future-requirements.md)）；本决策不预设方案，也不为它预留接口。
+- **升级影响**：去掉登录之前创建的本地会话，`chatId` 从 `md-<用户 ID>-<会话 ID>` 变成 `md-<会话 ID>`，对应实例上的另一个会话。聊天记录保存在浏览器本地，仍可查看；去掉登录时正在进行的那一轮无法续流。智能体的对话历史存在实例的会话里（传输每次只发最新一条消息，智能体没有注册 `hydrateMessages` 从浏览器补历史），所以在新会话里继续旧对话时，智能体看不到之前的轮次，只有每轮随消息带去的当前模型快照。这条的真实环境验证见 [MODEL-US-005](stories/platform/MODEL-US-005-remove-login-open-api.md)。
