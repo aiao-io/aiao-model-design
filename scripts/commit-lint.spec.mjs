@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,8 +16,19 @@ test('type(scope): subject 通过；scope 可省略，破坏性变更可加 !', 
   assert.ok(ok('feat(web): 画布支持框选'));
   assert.ok(ok('fix(agent)!: 工具输入改成严格模式'));
   assert.ok(ok('chore: upgrade @aiao/* to 0.0.29 and complete CI'));
-  assert.ok(ok('ci:补上 gate job'));
   assert.ok(ok('docs(requirements): 对齐 rxdb 的需求模板\n\n正文可以随便写'));
+});
+
+test('冒号后必须恰好是一个 ASCII 空格（与 nx release 的 ConventionalCommitRegex 一致）', () => {
+  assert.ok(ok('feat(web): x'));
+  for (const title of [
+    'ci:补上 gate job',
+    'feat(web):描述',
+    'feat(web):\u3000描述',
+    'feat(web):\t描述',
+    'feat(web):  两个空格'
+  ])
+    assert.equal(ok(title), false, JSON.stringify(title));
 });
 
 test('未登记的 type 或 scope、缺冒号、空主题都被拒绝', () => {
@@ -34,13 +45,27 @@ test('首行锚定：前缀或后缀夹带都不放行', () => {
   assert.equal(ok('fixup! fix(web): x'), false);
 });
 
-test('Revert / Release / wip 例外必须在开头且是完整的词', () => {
+test('只放行 GitHub 自动生成的 Revert "…"；wip、Release 不再是例外', () => {
   assert.ok(ok('Revert "feat(web): 画布支持框选"'));
-  assert.ok(ok('Release 0.1.0'));
-  assert.ok(ok('wip: 先存一下'));
-  assert.equal(ok('wipe out the cache'), false);
-  assert.equal(ok('Released 1.2.3'), false);
-  assert.equal(ok('fix the release notes'), false);
+  assert.ok(ok('Revert "Revert "feat(web): x""'));
+  for (const title of [
+    'Revert',
+    'Reverting my change',
+    'WIP',
+    'wip',
+    'wip: 先存一下',
+    'WIP: half done',
+    'Release',
+    'Release 0.1.0'
+  ])
+    assert.equal(ok(title), false, title);
+});
+
+test('Dependabot 的标题能通过，Merge 提交的标题本身不合规（range 模式会跳过合并提交）', () => {
+  assert.ok(ok('chore(deps): Bump the actions group with 3 updates'));
+  assert.ok(ok('chore(deps): bump vite from 8.4.2 to 8.4.3'));
+  assert.equal(ok("Merge branch 'main' into feature"), false);
+  assert.equal(ok('Merge pull request #12 from aiao-io/x'), false);
 });
 
 test('type 与 scope 清单按本仓库裁剪：没有 rxdb 的包名，含全部 Nx 项目', () => {
@@ -87,4 +112,28 @@ test('命令行：commit-msg 钩子模式读文件里的那一条', async t => {
   assert.equal(run(file).status, 0);
   await writeFile(file, 'oops\n');
   assert.equal(run(file).status, 1);
+});
+
+test('命令行：--range 逐条校验区间内的非合并提交，合并提交不参与', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'commit-lint-range-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+      cwd: dir,
+      encoding: 'utf8'
+    }).trim();
+  git('init', '-q', '-b', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'chore: base');
+  const base = git('rev-parse', 'HEAD');
+  git('checkout', '-q', '-b', 'side');
+  git('commit', '-q', '--allow-empty', '-m', 'docs: side');
+  git('checkout', '-q', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'feat(web): a');
+  git('merge', '-q', '--no-ff', '-m', "Merge branch 'side'", 'side');
+  const runIn = range => spawnSync(process.execPath, [SCRIPT, `--range=${range}`], { cwd: dir, encoding: 'utf8' });
+  assert.equal(runIn(`${base}..HEAD`).status, 0);
+  git('commit', '-q', '--allow-empty', '-m', 'update stuff');
+  const bad = runIn(`${base}..HEAD`);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /1 条不合规/);
 });

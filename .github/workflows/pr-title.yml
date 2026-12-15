@@ -1,0 +1,48 @@
+name: PR title
+
+# 落进 main 的提交说明必须符合 Conventional Commits（type / scope 见 scripts/commit-convention.mjs）。
+# 仓库同时允许 squash、merge commit 与 rebase merge，squash 的标题设置是 COMMIT_OR_PR_TITLE：
+# 落进 main 的可能是 PR 标题，也可能是 PR 里任何一个提交的标题，所以两样都查。
+#
+# 单独成一个 workflow，而不是 ci.yml 的一个 step：
+#   - 改标题不会产生新提交，要靠 `edited` 事件重跑；
+#   - ci.yml 不能加 `edited`：那样会给同一个 SHA 生成一份新的 gate 结果（哪怕重 job 都跳过），
+#     可能把之前红的 gate 盖成绿的。
+# 分支保护需要把本 workflow 的 `pr-title` 与 ci.yml 的 `gate` 都设为必需检查。
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    name: pr-title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 要拿到 base 到 head 的完整历史，才能逐条列出 PR 里的提交
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # 只用 Node 跑脚本，不装依赖
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # 标题与 SHA 都是外部输入，经 env 传参，不插值进 shell（一个反引号或 $(...) 就是任意命令执行）
+      - name: PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/commit-lint.mjs --message="$PR_TITLE"
+      # 合并提交（例如把 main 合进分支）不参与：--range 用 git log --no-merges
+      - name: Commit titles in the PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/commit-lint.mjs --range="$BASE_SHA..$HEAD_SHA"
