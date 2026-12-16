@@ -242,7 +242,6 @@ pnpm nx run-many -t lint test build
 
 仓库设置的现状（维护者待办）：
 
-- **Dependency graph 还没开**（`gh api repos/aiao-io/aiao-model-design/dependency-graph/sbom` 返回 404）。开启之前，Dependency review 在每个改依赖的 PR 上都是红的，Dependabot 的 PR 也一样；它不在 gate 里，不挡合并。开启位置：Settings → Security → Dependency graph。
 - **main 还没有分支保护或 ruleset**，`gate` 和 `pr-title` 目前都不是必需检查，CI 红了也能合并。要让这些门禁真正拦住合并，需要把这两个检查都设为必需。
 
 没接进来的：rxdb 的 workspace patch 门禁（`audit:workspace-patches`）。它防的是「补丁不随 npm 包发出，补丁却覆盖了可发布包的运行时依赖」；本仓库没有可发布包（`packages/model-ops` 是 private），唯一的补丁 `typescript@6.0.3` 只作用于本仓库自己的类型检查与构建，补丁效果就在产物里，这道门禁没有可检查的对象。
@@ -268,7 +267,6 @@ Resolved on `chore/deps-0.0.29-ci`:
 Still open:
 
 - Scripts copied from rxdb no longer track upstream changes: `scripts/audit/requirements-consistency.mjs`, `scripts/e2e-static-server.mjs` (its usage and rebuild hints now name this repo's projects), and from rxdb main `bc30421`: `scripts/commit-lint.mjs` (trimmed: no husky modes, optional scope, only GitHub's `Revert "…"` exempt, exactly one space after the colon), `scripts/commit-convention.mjs` (this repo's type / scope lists, derived from rxdb's `commitizen.mjs`) and `scripts/audit/workflow-action-pins.mjs` (rewritten on a YAML parser; `docker://`, job containers and service images need a digest; YAML aliases are rejected). `scripts/ci/workflow-gate.mjs` and `scripts/audit/rxdb-links.mjs` are new here.
-- Dependency graph is not enabled on this repository, so Dependency review fails on every PR that touches dependencies, Dependabot's included; it is not part of `gate` and does not block merging. A maintainer needs to enable it under Settings → Security → Dependency graph.
 - `main` has no branch protection or ruleset, so neither `gate` nor `pr-title` is a required check and a PR with red CI can still be merged. A maintainer needs to require both checks.
 - `@visactor/vtable-editors` (pulled in by `@aiao/rxdb-model`) ships an ESM entry with extensionless imports that Node cannot load; `apps/web/vite.config.mts` inlines that chain for Vitest. Drop the workaround once the package is fixed upstream.
 - On macOS the Trigger.dev registry cannot publish `127.0.0.1:5000`: Control Center's AirPlay Receiver listens on port 5000 by default, so `trigger-up` (and therefore `pnpm nx dev aiao-model-design`) fails on a default Mac, and `dev-ports` does not check that port. Work around it by turning off System Settings → General → AirDrop & Handoff → AirPlay Receiver. Making the registry port configurable needs `DOCKER_REGISTRY_URL` to follow it as well; that is not done yet.

@@ -6,7 +6,7 @@ name: Dependency review
 # 这条流水线是唯一一个在「引入的那一刻」就说话的地方。本仓库的 web 跑在用户浏览器里、api 是公网 Worker，
 # 引入的运行时依赖会直接进到部署产物。
 #
-# 需要仓库开启 Dependency graph（Settings → Security → Dependency graph），开启之前这项检查是红的。
+# 需要仓库开启 Dependency graph（Settings → Security → Dependency graph）。
 #
 # 只在 pull_request 上跑：push 到 main 时依赖图没有可比的 base，跑了也没结论。
 # 它不挂在 ci.yml 的 gate 上：只在依赖相关文件变化时才触发，分支保护另行决定是否强制。
