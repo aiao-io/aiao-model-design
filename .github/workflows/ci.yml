@@ -4,7 +4,11 @@ name: CI
 #
 # 在 CI 跑的：
 #   - 全部项目的 lint / typecheck / test / build；web:generate-models（生成物漂移检查）
-#   - aiao-model-design：requirements-check / requirements-test / security-test / dev-test / security-check
+#   - aiao-model-design：requirements-check / requirements-test / security-test / dev-test / security-check，
+#     以及从 rxdb 继承的通用门禁 scripts-test / audit-action-pins / audit-ci-gate（见 README「从 rxdb 继承的通用门禁」）
+#   - Nx 项目图校验（nx show projects）
+#   PR 标题与 PR 内提交的 Conventional Commits 检查在单独的 pr-title.yml：它要响应 `edited`，而本 workflow
+#   不能加 `edited`（会给同一个 SHA 生成新的 gate 结果，可能把之前红的 gate 盖绿）。
 #   - aiao-model-design-web-e2e:e2e（含 web:build-agent-fixture）；aiao-model-design-api:test-worker
 #   - 本地开发栈冒烟（dev-stack job）：dev-ports、trigger-up/status/down、dev-config。
 #     status 逐个检查容器：常驻服务 running、有健康检查的 healthy、一次性服务以 0 退出，且都没有重启过。
@@ -55,6 +59,9 @@ jobs:
       - uses: ./.github/actions/setup-workspace
         with:
           save-metadata-cache: 'true'
+      # 项目图建不起来就在这里失败，不要让后面每一步各自炸一次
+      - name: Validate Nx project graph
+        run: pnpm exec nx show projects
       - name: Format
         run: pnpm nx format:check --all
       # 实体改了却没重新生成，或生成器 / 格式化结果变了，都会在这里留下工作区差异
@@ -67,10 +74,12 @@ jobs:
             echo "$untracked"
             exit 1
           fi
-      # 需求结构门禁、脚本单测（本地开发栈脚本与密钥扫描规则），都是纯 Node，不起服务
+      # 需求结构门禁、脚本单测（开发栈脚本、密钥扫描、提交文案、action 钉 SHA、gate 覆盖）与两道审计，
+      # 都是纯 Node，不起服务
       - name: Requirements and script gates
         run: >-
-          pnpm nx run-many -p aiao-model-design -t requirements-check requirements-test security-test dev-test
+          pnpm nx run-many -p aiao-model-design
+          -t requirements-check requirements-test security-test dev-test scripts-test audit-action-pins audit-ci-gate
           --parallel=1 --output-style=static
       - name: Lint, typecheck, test and build
         run: pnpm nx run-many -t lint typecheck test build --parallel=3 --output-style=static
@@ -130,3 +139,34 @@ jobs:
       - name: Trigger.dev down
         if: always()
         run: pnpm nx run aiao-model-design:trigger-down --output-style=static
+  # 分支保护的必需检查之一（另一个是 pr-title.yml 的 pr-title）。新增 job 时必须同步加进 needs 和下面的断言，
+  # scripts/ci/workflow-gate.mjs（audit-ci-gate）会校验这一点。
+  gate:
+    name: gate
+    needs: [main, e2e, dev-stack]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Assert all jobs green
+        run: |
+          set -uo pipefail
+          failed=()
+          check() {
+            case "$2" in
+              success | skipped) printf '  %-10s %s\n' "$1" "$2" ;;
+              *)
+                printf '  %-10s %s  ⟵\n' "$1" "$2"
+                failed+=("$1")
+                ;;
+            esac
+          }
+          echo "job 结果："
+          check main "${{ needs.main.result }}"
+          check e2e "${{ needs.e2e.result }}"
+          check dev-stack "${{ needs.dev-stack.result }}"
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo
+            echo "❌ 未通过：${failed[*]}"
+            exit 1
+          fi

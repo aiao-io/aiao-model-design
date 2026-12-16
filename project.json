@@ -104,7 +104,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
-        "command": "node --test scripts/check-requirements.spec.mjs"
+        "command": "node --test scripts/check-requirements.spec.mjs scripts/audit/rxdb-links.spec.mjs"
       }
     },
     "security-check": {
@@ -127,12 +127,36 @@
         "command": "node --test scripts/check-web-secrets.spec.mjs"
       }
     },
+    "scripts-test": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node --test scripts/commit-lint.spec.mjs scripts/audit/workflow-action-pins.spec.mjs 'scripts/ci/*.spec.mjs'"
+      }
+    },
+    "audit-action-pins": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node scripts/audit/workflow-action-pins.mjs"
+      }
+    },
+    "audit-ci-gate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node scripts/ci/workflow-gate.mjs"
+      }
+    },
     "verify": {
       "executor": "nx:noop",
       "dependsOn": [
         "requirements-check",
         "requirements-test",
         "security-test",
+        "audit-ci-gate",
+        "audit-action-pins",
+        "scripts-test",
         "security-check",
         "lint",
         "dev-test",

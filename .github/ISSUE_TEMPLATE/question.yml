@@ -1,0 +1,43 @@
+name: '💬 Question'
+description: '使用、部署或设计上的问题 / Ask about usage, deployment, or design'
+title: '[Question]: '
+labels: ['question']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提问前请先看 [README](https://github.com/aiao-io/aiao-model-design#readme) 与[已有 issue](https://github.com/aiao-io/aiao-model-design/issues)。
+
+  - type: textarea
+    id: question
+    attributes:
+      label: 你的问题
+      description: 想做什么、现在的表现、期望的表现。
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: 环境与上下文
+      value: |
+        - 运行方式（本地 nx dev / 已部署）：
+        - 智能体接入方式（未启用 / 本地 Trigger.dev / Trigger.dev Cloud）：
+        - Node.js / pnpm 版本：
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: 补充信息
+      description: 相关配置、日志或截图。
+      render: shell
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 确认
+      options:
+        - label: 我看过 README 并搜索过已有 issue。
+          required: true

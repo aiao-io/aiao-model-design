@@ -10,6 +10,7 @@ import {
   STATUS_EMOJI,
   SUMMARY_ROWS
 } from './requirements-consistency.mjs';
+import { rxdbLinkProblems } from './rxdb-links.mjs';
 
 /** 应用需求编号的全部正则，按应用短前缀（如 `ADMIN`、`MODEL`）生成。 */
 function idPatterns(prefix) {
@@ -22,6 +23,39 @@ function idPatterns(prefix) {
     linkedStory: new RegExp(`\\[(${prefix}-US-\\d{3})\\b[^\\]]*\\]\\([^)]+\\)`, 'g'),
     overviewEntry: new RegExp(`^\\s*- (✅|🚧|👀|⬜|🚫) \\[(${prefix}-US-\\d{3})\\b`, 'gm')
   };
+}
+
+/**
+ * 应用需求目录必须有的四份模板：模板 id 与复制后的落点（相对 `requirements/`）。模板以 `.template.md` 结尾，
+ * 不计入故事 / 史诗统计，但要按应用前缀实例化（不残留 `<APP>`），相对链接按复制后的落点解析——
+ * story 会被复制到 `stories/<domain>/`、review 到 `reviews/<projectKey>/`，比模板本身深一层。
+ */
+function templates(prefix) {
+  return {
+    'stories/story.template.md': { id: `${prefix}-US-XXX`, copiedTo: 'stories/<domain>' },
+    'epics/epic.template.md': { id: `${prefix}-EPIC-XXX`, copiedTo: 'epics' },
+    'reviews/review.template.md': { id: 'RV-<uuid>', copiedTo: 'reviews/<projectKey>' },
+    'code-scanning/code-scanning.template.md': { id: 'CS-XXX', copiedTo: 'code-scanning' }
+  };
+}
+
+/** 模板里的占位链接（目标含 `<占位>`、`XXX`、通配符，或整个就是 `...`）只是示意，不按真实路径校验。 */
+const PLACEHOLDER_LINK = /<[^>]+>|XXX|\*|^\.{3}$/;
+
+async function readTemplates(requirementsRoot, prefix, errors) {
+  const found = [];
+  for (const [rel, { id, copiedTo }] of Object.entries(templates(prefix))) {
+    const file = path.join(requirementsRoot, rel);
+    const text = await readFile(file, 'utf8').catch(error => (error.code === 'ENOENT' ? null : Promise.reject(error)));
+    if (text === null) {
+      errors.push(`缺少模板 ${rel}`);
+      continue;
+    }
+    if (text.includes('<APP>')) errors.push(`${rel}: 残留占位符 <APP>`);
+    if (parseFrontmatter(text)?.id !== id) errors.push(`${rel}: 模板 id 应为 ${id}`);
+    found.push({ file, rel, text, base: path.join(requirementsRoot, copiedTo) });
+  }
+  return found;
 }
 
 async function markdownFiles(dir) {
@@ -268,7 +302,7 @@ function headings(text) {
 async function checkLink(doc, raw, errors) {
   if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(raw)) return;
   const [target, anchor] = decodeURI(raw).split('#');
-  const file = target ? path.resolve(path.dirname(doc.file), target) : doc.file;
+  const file = target ? path.resolve(doc.base ?? path.dirname(doc.file), target) : doc.file;
   let handle;
   try {
     handle = await open(file, 'r');
@@ -285,12 +319,13 @@ async function checkLink(doc, raw, errors) {
   }
 }
 
-async function checkLinks(documents, errors) {
+async function checkLinks(documents, errors, { rxdbCommits, skip = () => false }) {
   for (const doc of documents) {
+    errors.push(...rxdbLinkProblems(doc, rxdbCommits));
     const targets = [...maskCode(doc.text).matchAll(/\]\((?:<([^>]+)>|([^\s)]+))(?:\s+"[^"]*")?\)/g)].map(
       match => match[1] ?? match[2]
     );
-    for (const target of targets) await checkLink(doc, target, errors);
+    for (const target of targets) if (!skip(target)) await checkLink(doc, target, errors);
   }
 }
 
@@ -300,8 +335,11 @@ async function checkLinks(documents, errors) {
  * @param options.appRoot 应用目录（含 `requirements/`）
  * @param options.prefix 应用短前缀，故事为 `<prefix>-US-XXX`、史诗为 `<prefix>-EPIC-XXX`
  * @param options.platformIndex rxdb 平台故事镜像索引（JSON 数组，每项含 `id`），用于解析 `capabilities` 引用
+ * @param options.rxdbCommits 登记过的 rxdb 固定提交（40 位 SHA）。需求文档（含模板、frontmatter、代码块）里出现的每一处
+ *   aiao-io/rxdb 引用都检查，不论写法、也不论 GitHub 是否渲染成链接，文件引用必须钉其中之一（规则见 rxdb-links.mjs）。
+ *   只校验钉没钉登记的 SHA，不离线核对路径
  */
-export async function checkAppRequirements({ appRoot, prefix, platformIndex }) {
+export async function checkAppRequirements({ appRoot, prefix, platformIndex, rxdbCommits }) {
   const ids = idPatterns(prefix);
   const errors = [];
   const requirementsRoot = path.join(appRoot, 'requirements');
@@ -333,7 +371,9 @@ export async function checkAppRequirements({ appRoot, prefix, platformIndex }) {
     if (story.fm.status !== 'Done' && !roadmap.includes(story.fm.id))
       errors.push(`roadmap.md: 未覆盖未关闭故事 ${story.fm.id}`);
   }
-  await checkLinks(documents, errors);
+  await checkLinks(documents, errors, { rxdbCommits });
+  const templateDocs = await readTemplates(requirementsRoot, prefix, errors);
+  await checkLinks(templateDocs, errors, { rxdbCommits, skip: target => PLACEHOLDER_LINK.test(target) });
   return { errors, counts };
 }
 
