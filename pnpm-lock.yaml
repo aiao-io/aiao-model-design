@@ -454,12 +454,15 @@ importers:
       '@ai-sdk/deepseek':
         specifier: 3.0.98
         version: 3.0.98(zod@4.6.7)
+      '@ai-sdk/otel':
+        specifier: 1.0.196
+        version: 1.0.196(zod@4.6.7)
       '@aiao-model-design/model-ops':
         specifier: workspace:*
         version: link:../../packages/model-ops
       '@trigger.dev/sdk':
         specifier: 4.9.7
-        version: 4.9.7(ai@7.1.5(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)
+        version: 4.9.7(@ai-sdk/otel@1.0.196(zod@4.6.7))(ai@7.1.5(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)
       ai:
         specifier: 7.1.5
         version: 7.1.5(zod@4.6.7)
@@ -528,6 +531,10 @@ packages:
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/otel@1.0.196':
+    resolution: {integrity: sha512-SBhyStwY8vZKdutxBWrnj8lvLDoCa1Zk5Vx9ctUR+nF1F5TJ2kiDG6otZUUal1PLpvq9q8pDjxaB1lljGIwErA==}
+    engines: {node: '>=22'}
 
   '@ai-sdk/provider-utils@5.0.92':
     resolution: {integrity: sha512-Eg94P7wF2/iaVn5hYcpbfCbvy+6PO9e7srTQS9+6sx/rXyzcP00iOrTz4inRjfsV5m+csThYt5jg6WR04GLY/g==}
@@ -7701,6 +7708,14 @@ snapshots:
       '@vercel/oidc': 3.2.0
       zod: 4.6.7
 
+  '@ai-sdk/otel@1.0.196(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@opentelemetry/api': 1.9.1
+      ai: 7.1.5(zod@4.6.7)
+    transitivePeerDependencies:
+      - zod
+
   '@ai-sdk/provider-utils@5.0.92(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
@@ -11256,6 +11271,21 @@ snapshots:
       effect: 3.22.4
       zod: 4.6.7
       zod-to-json-schema: 3.25.2(zod@4.6.7)
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+
+  '@trigger.dev/sdk@4.9.7(@ai-sdk/otel@1.0.196(zod@4.6.7))(ai@7.1.5(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)':
+    dependencies:
+      '@opentelemetry/api': 1.9.1
+      '@opentelemetry/semantic-conventions': 1.41.1
+      '@trigger.dev/core': 4.9.7(supports-color@10.2.2)(zod@4.6.7)
+      uncrypto: 0.1.3
+      zod: 4.6.7
+    optionalDependencies:
+      '@ai-sdk/otel': 1.0.196(zod@4.6.7)
+      ai: 7.1.5(zod@4.6.7)
     transitivePeerDependencies:
       - bufferutil
       - supports-color

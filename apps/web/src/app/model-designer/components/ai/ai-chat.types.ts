@@ -24,8 +24,10 @@ export interface ChatAnswer {
   label: string;
 }
 
-/** 助手消息里按发生顺序排列的一块内容：一段正文、一组连续的工具调用或一个提问 */
+/** 助手消息里按发生顺序排列的一块内容：一段思考、一段正文、一组连续的工具调用或一个提问 */
 export type ChatMessageBlock =
+  /** `streaming`：这段思考正在生成（所在的一轮也还在进行） */
+  | { kind: 'reasoning'; id: string; text: string; streaming: boolean }
   | { kind: 'text'; id: string; text: string }
   | { kind: 'tools'; id: string; tools: ChatToolCard[] }
   | { kind: 'question'; id: string; question: ChatQuestion };
@@ -43,6 +45,6 @@ export interface ChatMessageItem {
   isStreaming?: boolean;
   /** 助手消息按发生顺序的内容块；旧会话没有，按 `content` 显示 */
   blocks?: ChatMessageBlock[];
-  /** 流式消息此刻在做什么；正文正在输出时为空 */
+  /** 流式消息此刻在做什么；正文或思考正在输出时为空（内容块本身就在更新） */
   activity?: ChatActivity;
 }

@@ -7,7 +7,7 @@ import { modelText, type ToolDeps } from './support';
 export function validateModelTool({ draft }: ToolDeps) {
   return tool({
     description:
-      '检查整个模型：命名、重名、没有属性的实体、枚举选项、关系是否成对、索引引用。建模收尾时调用一次，有问题就修，修完再检查。',
+      '检查整个模型，包括用户原有的部分：命名、重名、没有属性的实体、枚举选项、关系是否成对、索引引用。修改类工具已经会报告这次修改带来的新问题，所以只在用户要求检查模型、或需要了解原有问题时调用。',
     inputSchema: z.object({}),
     execute: (): ModelToolOutput => {
       const issues = validateModel(draft.get());

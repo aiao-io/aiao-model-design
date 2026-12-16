@@ -75,7 +75,6 @@
           [undoDisabled]="state.undoCount() === 0"
           [viewMode]="viewMode()"
           (addEntity)="state.onAddEntity()"
-          (generateCode)="state.onGenerate()"
           (generateSql)="state.onGenerateSql()"
           (openNavigator)="navigatorOpen.set(true)"
           (redo)="state.onRedo()"

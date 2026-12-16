@@ -4,7 +4,7 @@
 # SHA 不会像 tag 那样自己前进，上游的安全修复只能靠 Dependabot 升级：它认得
 # `uses: owner/repo@<sha> # vX` 这种写法，会把 SHA 和尾注一起改。删掉这个文件，钉死的 SHA 就永远停在旧版本。
 #
-# 镜像同理：infra/trigger 与 infra/supabase 的 compose 文件全部钉 tag@digest（tag 用完整版本号，只有 docker-socket-proxy
+# 镜像同理：infra/trigger 的 compose 文件全部钉 tag@digest（tag 用完整版本号，只有 docker-socket-proxy
 # 用上游唯一维护的滚动 tag 3.4），靠下面的 docker-compose 条目升级；跟随 trigger.dev 版本的几个镜像除外，见该条目。
 #
 # 没有配 labels：本仓库没有 dependencies / github-actions 标签，Dependabot 遇到不存在的标签会在 PR 上报错。
@@ -67,12 +67,10 @@ updates:
     commit-message:
       prefix: 'chore(deps)'
 
-  # 本地开发栈的镜像：infra/trigger/{webapp,worker}-compose.yml 与 infra/supabase/docker-compose.yml。
+  # 本地开发栈的镜像：infra/trigger/{webapp,worker}-compose.yml。
   # 文件名都匹配 Dependabot 的 compose 文件规则（…compose….yml）。
   - package-ecosystem: docker-compose
-    directories:
-      - '/infra/trigger'
-      - '/infra/supabase'
+    directory: '/infra/trigger'
     schedule:
       interval: weekly
       day: monday
@@ -86,7 +84,7 @@ updates:
       - dependency-name: triggerdotdev/supervisor
       - dependency-name: s2-streamstore/s2
       - dependency-name: clickhouse/clickhouse-server
-      # 大版本一律手工升级：有状态镜像（postgres、supabase/postgres、redis、minio）要迁移数据卷，
+      # 大版本一律手工升级：有状态镜像（postgres、redis、minio）要迁移数据卷，
       # 例如 postgres 18+ 镜像改了数据目录、发现旧的 /var/lib/postgresql/data 挂载点会拒绝启动；
       # 其余镜像的大版本也常改配置格式（如 registry 3）。
       - dependency-name: '*'

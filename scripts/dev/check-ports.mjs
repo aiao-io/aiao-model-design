@@ -1,4 +1,4 @@
-// 启动前检查 Web 与 Worker 的固定端口；Supabase 的端口由 docker compose 自己报冲突。
+// 启动前检查 Web 与 Worker 的固定端口；Trigger.dev 栈的端口由 docker compose 自己报冲突。
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';

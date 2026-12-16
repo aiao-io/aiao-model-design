@@ -8,15 +8,15 @@ import type { AgentTransport } from '../app/model-designer/services/agent-transp
 /**
  * 夹具开关：写进 localStorage 后刷新页面生效。
  *
- * - `ready`（默认）：已登录、智能体可用
- * - `signed-out` / `unconfigured` / `unavailable`：AI 入口不可用的三种原因
+ * - `ready`（默认）：智能体可用
+ * - `unconfigured` / `unavailable`：AI 入口不可用的两种原因
  */
 export const AGENT_FIXTURE_MODE_KEY = 'md-agent-fixture';
 
 /** 流式片段之间的间隔倍数，写进 localStorage 后刷新生效；截图或手动预览时调大。 */
 export const AGENT_FIXTURE_SPEED_KEY = 'md-agent-fixture-speed';
 
-type FixtureMode = 'ready' | 'signed-out' | 'unconfigured' | 'unavailable';
+type FixtureMode = 'ready' | 'unconfigured' | 'unavailable';
 
 function readSetting(key: string): string | null {
   try {
@@ -28,7 +28,7 @@ function readSetting(key: string): string | null {
 
 function fixtureMode(): FixtureMode {
   const value = readSetting(AGENT_FIXTURE_MODE_KEY);
-  return value === 'signed-out' || value === 'unconfigured' || value === 'unavailable' ? value : 'ready';
+  return value === 'unconfigured' || value === 'unavailable' ? value : 'ready';
 }
 
 function fixtureSpeed(): number {
@@ -36,7 +36,7 @@ function fixtureSpeed(): number {
   return Number.isFinite(value) && value > 0 ? value : 1;
 }
 
-/** 脚本化的网关：不发请求，按夹具开关回答配置与登录状态。 */
+/** 脚本化的网关：不发请求，按夹具开关回答配置。 */
 export class ScriptedAgentGateway implements AgentGateway {
   readonly #mode = fixtureMode();
 
@@ -44,10 +44,6 @@ export class ScriptedAgentGateway implements AgentGateway {
     if (this.#mode === 'unavailable') throw new Error('Worker 配置了开发环境密钥');
     if (this.#mode === 'unconfigured') return { enabled: false };
     return { enabled: true, apiUrl: 'https://agent.fixture.invalid', task: 'model-designer' };
-  }
-
-  async currentUserId(): Promise<string | null> {
-    return this.#mode === 'signed-out' ? null : 'fixture-designer';
   }
 
   async session(): Promise<{ publicAccessToken: string }> {
@@ -66,6 +62,7 @@ const newId = () => crypto.randomUUID();
 class TurnScript {
   #draft: ModelSnapshot;
   #textCount = 0;
+  #reasoningCount = 0;
   readonly steps: Step[] = [];
 
   get draft(): ModelSnapshot {
@@ -79,6 +76,20 @@ class TurnScript {
     this.#draft = draft;
     this.steps.push({ chunk: { type: 'start', messageId: newId() }, delay: 0 });
     this.steps.push({ chunk: { type: 'start-step' }, delay: 0 });
+  }
+
+  /** 模型的思考：和真实模型一样逐段流出，界面上显示为「思考过程」。 */
+  reason(value: string): this {
+    const id = `reasoning-${++this.#reasoningCount}`;
+    this.steps.push({ chunk: { type: 'reasoning-start', id }, delay: 150 * this.speed });
+    for (let index = 0; index < value.length; index += 3) {
+      this.steps.push({
+        chunk: { type: 'reasoning-delta', id, delta: value.slice(index, index + 3) },
+        delay: 12 * this.speed
+      });
+    }
+    this.steps.push({ chunk: { type: 'reasoning-end', id }, delay: 0 });
+    return this;
   }
 
   text(value: string): this {
@@ -100,11 +111,6 @@ class TurnScript {
     if (result.ok) this.#draft = result.snapshot;
     const output = result.ok ? { ok: true, ops, summary } : { ok: false, errors: result.errors.map(e => e.message) };
     return this.#tool(toolName, { summary }, output);
-  }
-
-  /** 只读工具，例如校验模型。 */
-  read(toolName: string, summary: string): this {
-    return this.#tool(toolName, {}, { ok: true, ops: [], summary });
   }
 
   /** 向用户提问：没有输出，本轮以待回答的工具调用结束。 */
@@ -243,6 +249,7 @@ function blogTurn(script: TurnScript): Step[] {
   });
   const publishedAt = post.propertyIds.get('publishedAt') ?? '';
   return script
+    .reason('用户要一个博客系统：文章与评论一对多，评论随文章删除；文章与标签多对多；按发布时间查文章，要加索引。')
     .text('好的，我先搭一个博客的基础模型：文章、评论和标签。')
     .model(
       'add_entities',
@@ -276,7 +283,6 @@ function blogTurn(script: TurnScript): Step[] {
       [{ op: 'addIndex', entityId: post.id, index: { id: newId(), propertyIds: [publishedAt], isUnique: false } }],
       '已为 Post 新增索引：publishedAt'
     )
-    .read('validate_model', '模型校验通过')
     .text(
       '博客模型建好了：\n\n- **Post**：标题、正文、发布时间，按发布时间建了索引\n- **Comment**：随文章级联删除\n- **Tag**：与文章多对多\n\n需要的话，我可以再加上作者 `User`。'
     )
@@ -349,7 +355,6 @@ function orderTurn(script: TurnScript, answer: { optionId: string; label: string
       ],
       '已建立关系：Order 1:N OrderItem、Product 1:N OrderItem'
     )
-    .read('validate_model', '模型校验通过')
     .text('订单经 **OrderItem** 关联商品，明细记录数量和成交单价，明细随订单删除。')
     .finish();
 }
@@ -430,7 +435,7 @@ type SendOptions = Parameters<AgentTransport['sendMessages']>[0];
 /**
  * 脚本化的会话传输：不连 Trigger.dev，按用户消息里的关键词回放一段预先写好的回复。
  *
- * 「博客」建三个实体（其中一次关系名冲突、校验失败后改正）；「订单」先提问，回答后按所选建模；
+ * 「博客」先思考再建三个实体（其中一次关系名冲突、校验失败后改正）；「订单」先提问，回答后按所选建模；
  * 「失败」中途报错，重试后正常；「慢」是一段长回复，用来停止；其余问题按当前模型回答。
  */
 export class ScriptedAgentTransport implements AgentTransport {

@@ -132,7 +132,7 @@ test('本地 Trigger.dev 环境要求全部自托管凭据', async t => {
   await assert.rejects(localEnvironment(file), /CLICKHOUSE_PASSWORD/);
 });
 
-test('Compose 只用 Trigger.dev 自己的两份 compose 文件，不读 Supabase 的凭据与端口', () => {
+test('Compose 只用 Trigger.dev 自己的两份 compose 文件，并用独立的项目名', () => {
   assert.deepEqual(composeArgs(['ps']), [
     'compose',
     '--project-name',

@@ -13,16 +13,7 @@ import {
   untracked,
   viewChild
 } from '@angular/core';
-import {
-  ArrowLeft,
-  CircleAlert,
-  CircleCheck,
-  CircleUser,
-  History,
-  LucideAngularModule,
-  SquarePen,
-  X
-} from 'lucide-angular';
+import { ArrowLeft, CircleAlert, CircleCheck, History, LucideAngularModule, SquarePen, X } from 'lucide-angular';
 import { MODEL_DESIGNER_TRANSLATIONS } from '../../i18n/translations';
 import type { AgentNotice, ReviewOutcome } from '../../services/agent-conversation.service';
 import type { BranchDiff } from '../../services/ai-branch.service';
@@ -38,7 +29,7 @@ import { AiSessionListComponent, type ChatSessionItem } from './ai-session-list.
 /**
  * AI 对话面板
  *
- * 只有一层头部（会话名、对话记录、新对话、账号、关闭）。没有活跃会话时就是可输入的新对话，
+ * 只有一层头部（会话名、对话记录、新对话、关闭）。没有活跃会话时就是可输入的新对话，
  * 发送第一条消息时由会话服务建会话；对话记录是面板内的一个视图。输入框上方依次是失败原因、
  * 合并或丢弃的结果，以及 AI 分支的审阅条。
  */
@@ -88,14 +79,6 @@ import { AiSessionListComponent, type ChatSessionItem } from './ai-session-list.
         >
           <lucide-icon [img]="NewChatIcon" aria-hidden="true" size="16" />
         </button>
-        <a
-          class="btn btn-ghost btn-sm btn-square shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-          [attr.aria-label]="t().ai.account"
-          [title]="t().ai.account"
-          href="/login.html"
-        >
-          <lucide-icon [img]="AccountIcon" aria-hidden="true" size="16" />
-        </a>
         <button
           class="btn btn-ghost btn-sm btn-square shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           [attr.aria-label]="t().ai.closePanel"
@@ -213,7 +196,6 @@ export class AiChatPanelComponent {
   protected readonly HistoryIcon = History;
   protected readonly BackIcon = ArrowLeft;
   protected readonly NewChatIcon = SquarePen;
-  protected readonly AccountIcon = CircleUser;
   protected readonly CloseIcon = X;
   protected readonly AlertIcon = CircleAlert;
   protected readonly DoneIcon = CircleCheck;
@@ -240,8 +222,6 @@ export class AiChatPanelComponent {
     switch (this.notice()) {
       case 'loading':
         return ai.noticeLoading;
-      case 'signed-out':
-        return ai.noticeSignedOutTitle;
       case 'unconfigured':
         return ai.noticeUnconfiguredTitle;
       case 'unavailable':

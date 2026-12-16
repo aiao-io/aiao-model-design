@@ -37,8 +37,8 @@ test('出现 Trigger.dev 密钥或供应商密钥形状的字符串时报出文�
 
 test('本机环境文件里的密钥值出现在产物里时报出变量名，不回显取值', async t => {
   const root = await fixture(t, {
-    'dist/main.js': 'const leaked = "relay-key-0123456789abcdef";',
-    'api/.dev.vars': 'SUPABASE_URL="https://example.supabase.co"\nDEEPSEEK_API_KEY="relay-key-0123456789abcdef"\n'
+    'dist/main.js': 'const leaked = "relay-key-0123456789abcdef"; fetch("https://trigger.example.com/api");',
+    'api/.dev.vars': 'TRIGGER_API_URL="https://trigger.example.com"\nDEEPSEEK_API_KEY="relay-key-0123456789abcdef"\n'
   });
   const findings = await findSecrets({
     distDir: path.join(root, 'dist'),

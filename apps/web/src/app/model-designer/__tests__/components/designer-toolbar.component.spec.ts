@@ -47,6 +47,13 @@ describe('DesignerToolbarComponent', () => {
     );
   });
 
+  it('生成代码暂时不可用：桌面工具栏与窄屏菜单都没有它的入口，生成 SQL 照常保留', () => {
+    const { host } = render({});
+    const labels = [...host.querySelectorAll('button')].map(button => button.textContent?.trim());
+    expect(labels).not.toContain(DEFAULT_TRANSLATIONS.toolbar.generate);
+    expect(labels.filter(label => label === DEFAULT_TRANSLATIONS.toolbar.generateSql)).toHaveLength(2);
+  });
+
   it('should emit generateSql', () => {
     const comp = createComponent();
     const spy = vi.fn();

@@ -46,20 +46,22 @@ describe('AiMessageComponent', () => {
     expect(host.querySelector('lib-ai-tool-group')).toBeNull();
   });
 
-  it('助手消息按块的顺序显示正文、操作组与提问，正文按 Markdown 渲染', () => {
+  it('助手消息按块的顺序显示思考、正文、操作组与提问，正文按 Markdown 渲染', () => {
     const { host } = render({
       id: 'a1',
       role: 'assistant',
       content: '好的\n\n**建好了**',
       blocks: [
-        { kind: 'text', id: 'a1-0', text: '好的' },
+        { kind: 'reasoning', id: 'a1-0', text: '先建订单，再连商品。', streaming: false },
+        { kind: 'text', id: 'a1-1', text: '好的' },
         { kind: 'tools', id: 'c1', tools: [{ id: 'c1', name: 'add_entities', state: 'done', summary: '' }] },
         { kind: 'question', id: 'q1', question: { ...question, answer: '经订单明细' } },
-        { kind: 'text', id: 'a1-3', text: '**建好了**' }
+        { kind: 'text', id: 'a1-4', text: '**建好了**' }
       ]
     });
     const order = [...host.querySelectorAll('[data-block]')].map(item => item.getAttribute('data-block'));
-    expect(order).toEqual(['text', 'tools', 'question', 'text']);
+    expect(order).toEqual(['reasoning', 'text', 'tools', 'question', 'text']);
+    expect(host.querySelector('[data-block="reasoning"] button')?.textContent).toContain('思考过程');
     expect(host.querySelector('[data-role="assistant"]')).not.toBeNull();
     expect(host.querySelector('strong')?.textContent).toBe('建好了');
   });
@@ -92,6 +94,17 @@ describe('AiMessageComponent', () => {
       activity: { kind: 'tool', name: 'link_entities' }
     });
     expect(tool.host.querySelector('[role="status"]')?.textContent).toContain('正在建立关系…');
+    TestBed.resetTestingModule();
+
+    const reasoning = render({
+      id: 'a1',
+      role: 'assistant',
+      content: '',
+      isStreaming: true,
+      blocks: [{ kind: 'reasoning', id: 'a1-0', text: '用户要一个博客', streaming: true }]
+    });
+    expect(reasoning.host.querySelector('[role="status"]')).toBeNull();
+    expect(reasoning.host.querySelector('[data-block="reasoning"]')?.textContent).toContain('用户要一个博客');
   });
 
   it('未回答的提问列出选项与可直接输入的提示，点选项发出回答', () => {

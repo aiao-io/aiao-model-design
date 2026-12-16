@@ -16,7 +16,6 @@
           "waitFor": "ready"
         },
         "dev-agent",
-        "dev-supabase",
         "dev-trigger"
       ],
       "readyWhen": {
@@ -36,7 +35,7 @@
     "dev-config": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": ["dev-ports", "supabase-up", "trigger-up"],
+      "dependsOn": ["dev-ports", "trigger-up"],
       "options": {
         "command": "node scripts/dev/prepare-dev.mjs"
       }
@@ -50,48 +49,11 @@
         "command": "node scripts/dev/agent-dev.mjs"
       }
     },
-    "dev-supabase": {
-      "executor": "nx:run-commands",
-      "continuous": true,
-      "cache": false,
-      "dependsOn": ["supabase-up"],
-      "options": {
-        "command": "node scripts/supabase/supabase-local.mjs logs-follow"
-      }
-    },
     "dev-test": {
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
-        "command": "node --test 'scripts/dev/*.spec.mjs' 'scripts/supabase/*.spec.mjs' 'scripts/trigger/*.spec.mjs'"
-      }
-    },
-    "supabase-up": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "command": "node scripts/supabase/supabase-local.mjs up"
-      }
-    },
-    "supabase-down": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "command": "node scripts/supabase/supabase-local.mjs down"
-      }
-    },
-    "supabase-status": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "command": "node scripts/supabase/supabase-local.mjs status"
-      }
-    },
-    "supabase-logs": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "command": "node scripts/supabase/supabase-local.mjs logs"
+        "command": "node --test 'scripts/dev/*.spec.mjs' 'scripts/trigger/*.spec.mjs'"
       }
     },
     "trigger-up": {

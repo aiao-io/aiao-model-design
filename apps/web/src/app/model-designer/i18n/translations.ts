@@ -210,7 +210,6 @@ export interface ModelDesignerTranslations {
     newChat: string;
     history: string;
     backToChat: string;
-    account: string;
     closePanel: string;
     searchSessions: string;
     noSessions: string;
@@ -230,14 +229,11 @@ export interface ModelDesignerTranslations {
     suggestionIndexes: string;
     /** AI 入口不可用时的说明 */
     noticeLoading: string;
-    noticeSignedOutTitle: string;
-    noticeSignedOutBody: string;
     noticeUnconfiguredTitle: string;
     noticeUnconfiguredBody: string;
     noticeUnavailableTitle: string;
     noticeUnavailableBody: string;
     noticeReadOnly: string;
-    signIn: string;
     retry: string;
     /** 输入框 */
     send: string;
@@ -256,6 +252,8 @@ export interface ModelDesignerTranslations {
     copiedMessage: string;
     scrollToBottom: string;
     thinking: string;
+    /** 一段思考结束后收起时的标题 */
+    reasoning: string;
     /** `{tool}` 为工具显示名 */
     toolRunning: string;
     /** `{count}` 为操作数 */
@@ -511,7 +509,6 @@ export const DEFAULT_TRANSLATIONS: ModelDesignerTranslations = {
     newChat: 'New chat',
     history: 'Chat history',
     backToChat: 'Back to chat',
-    account: 'Account',
     closePanel: 'Close AI panel',
     searchSessions: 'Search chats',
     noSessions: 'No chats yet',
@@ -530,14 +527,11 @@ export const DEFAULT_TRANSLATIONS: ModelDesignerTranslations = {
     suggestionReview: 'Review the model and point out problems',
     suggestionIndexes: 'Add indexes for common queries',
     noticeLoading: 'Connecting to the AI service…',
-    noticeSignedOutTitle: 'Sign in to model with AI',
-    noticeSignedOutBody: 'Editing and saving models works without an account; AI chats need one.',
     noticeUnconfiguredTitle: 'AI modeling is not configured',
     noticeUnconfiguredBody: 'This deployment has no modeling agent. You can keep editing the model by hand.',
     noticeUnavailableTitle: 'The AI service is unavailable',
     noticeUnavailableBody: 'Try again in a moment.',
     noticeReadOnly: 'This conversation predates the modeling agent and is read-only',
-    signIn: 'Sign in',
     retry: 'Retry',
     send: 'Send',
     inputPlaceholder: 'Describe the data model you want…',
@@ -554,6 +548,7 @@ export const DEFAULT_TRANSLATIONS: ModelDesignerTranslations = {
     copiedMessage: 'Copied',
     scrollToBottom: 'Scroll to bottom',
     thinking: 'Thinking…',
+    reasoning: 'Reasoning',
     toolRunning: '{tool}…',
     toolsDone: '{count} actions done',
     toolsRejected: '{count} rejected by validation',

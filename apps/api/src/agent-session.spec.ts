@@ -5,8 +5,7 @@ import { AGENT_TASK, agentConfig, startAgentSession, type AgentEnvironment } fro
 
 const upstream = vi.fn<typeof fetch>();
 const env: AgentEnvironment = { TRIGGER_SECRET_KEY: 'tr_secret', TRIGGER_API_URL: 'https://trigger.example.com/' };
-const user = 'b1946ac9-2b4f-4a47-9c3e-7e6f1a0c5d21';
-const chatId = `md-${user}-0b5f2c8a-1d2e-4f3a-9b8c-7d6e5f4a3b2c`;
+const chatId = 'md-0b5f2c8a-1d2e-4f3a-9b8c-7d6e5f4a3b2c';
 
 function sessionRequest(body: unknown, origin = 'https://designer.example'): Request {
   return new Request(`${origin}/api/agent/session`, {
@@ -81,7 +80,7 @@ describe('开发环境密钥', () => {
 
   it('响应不泄漏密钥', async () => {
     expect(await agentConfig(development, configRequest()).text()).not.toContain(developmentKey);
-    const session = await startAgentSession(sessionRequest({ chatId }), development, user);
+    const session = await startAgentSession(sessionRequest({ chatId }), development);
     expect(await session.text()).not.toContain(developmentKey);
   });
 
@@ -99,7 +98,7 @@ describe('开发环境密钥', () => {
       apiUrl: 'https://trigger.example.com',
       task: AGENT_TASK
     });
-    expect((await startAgentSession(sessionRequest({ chatId }, origin), development, user)).status).toBe(200);
+    expect((await startAgentSession(sessionRequest({ chatId }, origin), development)).status).toBe(200);
   });
 
   it.each([
@@ -113,7 +112,7 @@ describe('开发环境密钥', () => {
   });
 
   it('签发会话同样拒绝，且不调用实例', async () => {
-    const response = await startAgentSession(sessionRequest({ chatId }), development, user);
+    const response = await startAgentSession(sessionRequest({ chatId }), development);
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ type: 'server', status: 503 });
     expect(upstream).not.toHaveBeenCalled();
@@ -124,14 +123,14 @@ describe('开发环境密钥', () => {
     async key => {
       const production: AgentEnvironment = { ...env, TRIGGER_SECRET_KEY: key };
       expect(agentConfig(production, configRequest()).status).toBe(200);
-      expect((await startAgentSession(sessionRequest({ chatId }), production, user)).status).toBe(200);
+      expect((await startAgentSession(sessionRequest({ chatId }), production)).status).toBe(200);
     }
   );
 });
 
 describe('startAgentSession', () => {
-  it('以密钥为本人的 chatId 创建会话，只返回会话令牌', async () => {
-    const response = await startAgentSession(sessionRequest({ chatId }), env, user);
+  it('以密钥为 chatId 创建会话，只返回会话令牌，不需要任何用户凭据', async () => {
+    const response = await startAgentSession(sessionRequest({ chatId }), env);
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.json()).toEqual({ publicAccessToken: 'pat-1' });
@@ -151,7 +150,7 @@ describe('startAgentSession', () => {
 
   it('实例提示版本待部署时透传标记', async () => {
     upstream.mockResolvedValue(Response.json({ publicAccessToken: 'pat-2', pendingVersion: true }));
-    expect(await (await startAgentSession(sessionRequest({ chatId }), env, user)).json()).toEqual({
+    expect(await (await startAgentSession(sessionRequest({ chatId }), env)).json()).toEqual({
       publicAccessToken: 'pat-2',
       pendingVersion: true
     });
@@ -160,22 +159,22 @@ describe('startAgentSession', () => {
   it.each([
     ['请求体不是 JSON', 'not-json', 400],
     ['缺少 chatId', {}, 400],
-    ['chatId 含非法字符', { chatId: `md-${user}-a/b` }, 400],
-    ['chatId 不属于本人', { chatId: 'md-someone-else-0b5f2c8a' }, 403],
-    ['chatId 只有本人前缀', { chatId: `md-${user}-` }, 400]
+    ['chatId 含非法字符', { chatId: 'md-0b5f2c8a/a' }, 400],
+    ['chatId 没有前缀', { chatId: '0b5f2c8a-1d2e-4f3a-9b8c-7d6e5f4a3b2c' }, 400],
+    ['chatId 只有前缀', { chatId: 'md-' }, 400]
   ])('%s时返回 %s 且不调用实例', async (_name, body, status) => {
-    expect((await startAgentSession(sessionRequest(body), env, user)).status).toBe(status);
+    expect((await startAgentSession(sessionRequest(body), env)).status).toBe(status);
     expect(upstream).not.toHaveBeenCalled();
   });
 
   it('未配置时返回 503', async () => {
-    expect((await startAgentSession(sessionRequest({ chatId }), {}, user)).status).toBe(503);
+    expect((await startAgentSession(sessionRequest({ chatId }), {})).status).toBe(503);
     expect(upstream).not.toHaveBeenCalled();
   });
 
   it('会话已关闭时返回 409，让浏览器另开会话', async () => {
     upstream.mockResolvedValue(new Response('closed', { status: 409 }));
-    const response = await startAgentSession(sessionRequest({ chatId }), env, user);
+    const response = await startAgentSession(sessionRequest({ chatId }), env);
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ type: 'conflict', status: 409 });
   });
@@ -187,7 +186,7 @@ describe('startAgentSession', () => {
     ['响应不是 JSON', async () => new Response('<html>', { status: 200 })]
   ])('%s时返回 502 且不泄漏密钥', async (_name, reply) => {
     upstream.mockImplementation(reply);
-    const response = await startAgentSession(sessionRequest({ chatId }), env, user);
+    const response = await startAgentSession(sessionRequest({ chatId }), env);
     expect(response.status).toBe(502);
     expect(await response.text()).not.toContain('tr_secret');
   });
