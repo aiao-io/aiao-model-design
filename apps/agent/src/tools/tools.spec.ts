@@ -319,6 +319,38 @@ describe('只读工具', () => {
   });
 });
 
+describe('修改后的整体校验', () => {
+  it('这次修改带来的新问题附在结果末尾，模型当场就能看到', async () => {
+    const { run } = harness();
+    const output = await run('add_entities', { entities: [{ name: 'Tag', properties: [] }] });
+    expect(output).toMatchObject({
+      ok: true,
+      summary:
+        '已新增 1 个实体：Tag（0 个属性）\n这次修改后模型有 1 个新问题：\n- 实体 Tag 没有任何属性（基类字段除外）'
+    });
+    expect(modelText(output)).toEqual({ type: 'text', value: output.ok && output.summary });
+  });
+
+  it('修改之前就有的问题不重复报告；问题修好后结果里不再出现', async () => {
+    const { run } = harness({ entities: [sampleEntity('e-x', 'Empty')] });
+    const added = await run('add_entities', {
+      entities: [{ name: 'Tag', properties: [{ name: 'label', type: 'string' }] }]
+    });
+    expect(added).toMatchObject({ ok: true, summary: '已新增 1 个实体：Tag（1 个属性）' });
+    const fixed = await run('add_properties', { entity: 'Empty', properties: [{ name: 'title', type: 'string' }] });
+    expect(fixed).toMatchObject({ ok: true, summary: '已为 Empty 新增属性 title' });
+    expect(await run('validate_model', {})).toMatchObject({ summary: '模型校验通过，没有问题' });
+  });
+
+  it('删除操作留下的问题同样报告', async () => {
+    const { run } = harness();
+    const output = await run('remove_properties', { entity: 'Order', properties: ['total', 'status'] });
+    expect(output.ok && output.summary).toMatch(
+      /\n这次修改后模型有 1 个新问题：\n- 实体 Order 没有任何属性（基类字段除外）$/
+    );
+  });
+});
+
 describe('modelText', () => {
   it('成功时给模型看 summary，失败时列出原因', () => {
     expect(modelText({ ok: true, ops: [], summary: '好了' })).toEqual({ type: 'text', value: '好了' });

@@ -1,8 +1,7 @@
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
-import { productRoot } from '../supabase/supabase-local.mjs';
-import { findLocalDevelopmentCredentials } from '../trigger/trigger-local.mjs';
+import { findLocalDevelopmentCredentials, productRoot } from '../trigger/trigger-local.mjs';
 
 const defaults = {
   devVarsFile: resolve(productRoot, 'apps/api/.dev.vars'),

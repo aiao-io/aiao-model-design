@@ -29,9 +29,7 @@
         color: inherit;
         text-decoration: none;
       }
-      a:focus-visible,
-      button:focus-visible,
-      summary:focus-visible {
+      a:focus-visible {
         outline: 2px solid #aeb8ff;
         outline-offset: 5px;
       }
@@ -170,10 +168,6 @@
           13px ui-monospace,
           monospace;
       }
-      .green {
-        background: #22342e;
-        color: #a7efcb;
-      }
       .blue {
         background: #1e3045;
         color: #9dc7fc;
@@ -224,10 +218,8 @@
       .arrow {
         color: #a2a9e6;
       }
-      .details-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 20px;
+      .agent {
+        max-width: 560px;
         margin-top: 30px;
       }
       .panel {
@@ -238,27 +230,6 @@
       }
       .block {
         padding: 16px 19px;
-      }
-      .block + .block {
-        border-top: 1px solid #262e45;
-      }
-      .block-title {
-        display: flex;
-        justify-content: space-between;
-        gap: 12px;
-        align-items: center;
-        margin-bottom: 10px;
-        font-size: 13px;
-        font-weight: 600;
-      }
-      .badge {
-        border: 1px solid #3a4360;
-        color: #9da7c2;
-        border-radius: 4px;
-        font:
-          10px ui-monospace,
-          monospace;
-        padding: 3px 5px;
       }
       .field {
         display: flex;
@@ -290,53 +261,13 @@
       [data-agent='dev'] .value {
         color: #a7efcb;
       }
-      button {
-        border: 1px solid #353f5c;
-        background: #192038;
-        border-radius: 5px;
-        color: #b0bad2;
-        cursor: pointer;
-        padding: 4px 8px;
-        font-size: 11px;
-        flex-shrink: 0;
-      }
-      button:hover {
-        border-color: #8088c4;
-        color: #d8dcff;
-      }
       .note {
         margin: 12px 0 0;
         color: #8e99ae;
         font-size: 11px;
         line-height: 1.8;
       }
-      .database .field-label {
-        width: 52px;
-      }
-      details {
-        padding-top: 10px;
-        margin-top: 10px;
-        border-top: 1px solid #262e45;
-      }
-      summary {
-        color: #b1bbcf;
-        cursor: pointer;
-        font-size: 12px;
-        padding: 3px 0 8px;
-      }
-      .connection {
-        display: block;
-        margin: 8px 0 12px;
-        padding: 10px;
-        background: #0b1121;
-        border-radius: 6px;
-        color: #b6c0d6;
-        line-height: 1.8;
-      }
       footer {
-        display: flex;
-        justify-content: space-between;
-        gap: 16px;
         border-top: 1px solid #262e45;
         margin-top: 30px;
         padding-top: 18px;
@@ -346,15 +277,6 @@
       }
       footer p {
         margin: 0;
-      }
-      #copy-status {
-        color: #c3c9ff;
-        flex-shrink: 0;
-      }
-      @media (max-width: 1000px) {
-        .details-grid {
-          grid-template-columns: 1fr;
-        }
       }
       @media (max-width: 520px) {
         main {
@@ -371,9 +293,6 @@
         .local {
           font-size: 9px;
           letter-spacing: 0.6px;
-        }
-        footer {
-          display: block;
         }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -399,7 +318,7 @@
         <div>
           <p class="eyebrow">DEVELOPER WORKSPACE / 本地开发</p>
           <h1>开始开发，一页直达。</h1>
-          <p>服务入口、测试账号与 AI 接入状态都在这里。所有服务使用固定端口，Web 支持热更新。</p>
+          <p>服务入口与 AI 接入状态都在这里。所有服务使用固定端口，Web 支持热更新。</p>
         </div>
         <a class="primary" href="{{ DESIGNER_URL }}" rel="noreferrer" target="_blank">
           打开设计器
@@ -410,7 +329,7 @@
       <section aria-labelledby="services-title">
         <div class="section-heading">
           <h2 id="services-title">服务导航</h2>
-          <span class="caption">05 个入口</span>
+          <span class="caption">03 个入口</span>
         </div>
         <div class="services">
           <a class="card" href="{{ DESIGNER_URL }}" rel="noreferrer" target="_blank">
@@ -419,21 +338,9 @@
               <span class="port">:{{ WEB_PORT }}</span>
             </div>
             <h3>设计器 · Web</h3>
-            <p>画布、实体编辑、代码与 SQL 预览。模型存在浏览器本地数据库里，不登录也能编辑。</p>
+            <p>画布、实体编辑、代码与 SQL 预览。模型存在浏览器本地数据库里。</p>
             <div class="card-bottom">
               <code>{{ WEB_ADDRESS }}</code>
-              <span class="arrow" aria-hidden="true">↗</span>
-            </div>
-          </a>
-          <a class="card" href="{{ LOGIN_URL }}" rel="noreferrer" target="_blank">
-            <div class="card-top">
-              <span class="icon green" aria-hidden="true">@</span>
-              <span class="port">:{{ WEB_PORT }}</span>
-            </div>
-            <h3>登录页</h3>
-            <p>用下方测试账号登录。登录后设计器的 AI 入口才可用，会话令牌只签发给本人。</p>
-            <div class="card-bottom">
-              <code>/login.html</code>
               <span class="arrow" aria-hidden="true">↗</span>
             </div>
           </a>
@@ -443,24 +350,9 @@
               <span class="port">:{{ WORKER_PORT }}</span>
             </div>
             <h3>Worker API</h3>
-            <p>
-              登录会话 /bff/auth/* 与智能体会话签发 /api/agent/*。点开查看当前的 AI 配置；Web
-              的这两类请求经开发代理转到这里。
-            </p>
+            <p>智能体会话签发 /api/agent/*。点开查看当前的 AI 配置；Web 的 /api 请求经开发代理转到这里。</p>
             <div class="card-bottom">
               <code>/api/agent/config</code>
-              <span class="arrow" aria-hidden="true">↗</span>
-            </div>
-          </a>
-          <a class="card" href="{{ SUPABASE_URL }}" rel="noreferrer" target="_blank">
-            <div class="card-top">
-              <span class="icon green" aria-hidden="true">S</span>
-              <span class="port">:{{ SUPABASE_PORT }}</span>
-            </div>
-            <h3>Supabase Auth</h3>
-            <p>本地 GoTrue，经 Kong 网关校验 apikey，Worker 用它校验账号密码。根路径返回 404 属于正常行为。</p>
-            <div class="card-bottom">
-              <code>127.0.0.1:{{ SUPABASE_PORT }}</code>
               <span class="arrow" aria-hidden="true">↗</span>
             </div>
           </a>
@@ -479,135 +371,38 @@
         </div>
       </section>
 
-      <div class="details-grid">
-        <section aria-labelledby="accounts-title">
-          <div class="section-heading">
-            <h2 id="accounts-title">测试账号</h2>
-            <span class="caption">启动时自动准备</span>
+      <section class="agent" aria-labelledby="agent-title">
+        <div class="section-heading">
+          <h2 id="agent-title">AI 智能体</h2>
+          <span class="caption">Trigger.dev</span>
+        </div>
+        <div class="panel block" data-agent="{{ AGENT_MODE }}">
+          <div class="field">
+            <span class="field-label">状态</span>
+            <span class="value">{{ AGENT_LABEL }}</span>
           </div>
-          <div class="panel">
-            <div class="block">
-              <div class="block-title">
-                设计师
-                <span class="badge">主账号</span>
-              </div>
-              <div class="field">
-                <span class="field-label">邮箱</span>
-                <code>{{ DESIGNER_EMAIL }}</code>
-                <button aria-label="复制设计师邮箱" data-copy="{{ DESIGNER_EMAIL }}" type="button">复制</button>
-              </div>
-              <div class="field">
-                <span class="field-label">密码</span>
-                <code>{{ DESIGNER_PASSWORD }}</code>
-                <button aria-label="复制设计师密码" data-copy="{{ DESIGNER_PASSWORD }}" type="button">复制</button>
-              </div>
-            </div>
-            <div class="block">
-              <div class="block-title">
-                评审人
-                <span class="badge">第二账号</span>
-              </div>
-              <div class="field">
-                <span class="field-label">邮箱</span>
-                <code>{{ REVIEWER_EMAIL }}</code>
-                <button aria-label="复制评审人邮箱" data-copy="{{ REVIEWER_EMAIL }}" type="button">复制</button>
-              </div>
-              <div class="field">
-                <span class="field-label">密码</span>
-                <code>{{ REVIEWER_PASSWORD }}</code>
-                <button aria-label="复制评审人密码" data-copy="{{ REVIEWER_PASSWORD }}" type="button">复制</button>
-              </div>
-            </div>
+          <div class="field">
+            <span class="field-label">实例</span>
+            <code>{{ AGENT_URL_TEXT }}</code>
           </div>
-          <p class="note">
-            账号只在本机 Supabase 里，邮箱已确认。重复启动保留账号与已有数据，密码恢复为上方默认值。换第二个账号可以验证
-            AI 会话按用户隔离。
-          </p>
-        </section>
-
-        <section aria-labelledby="agent-title">
-          <div class="section-heading">
-            <h2 id="agent-title">AI 智能体</h2>
-            <span class="caption">Trigger.dev</span>
+          <div class="field">
+            <span class="field-label">任务</span>
+            <code>model-designer</code>
           </div>
-          <div class="panel block" data-agent="{{ AGENT_MODE }}">
-            <div class="field">
-              <span class="field-label">状态</span>
-              <span class="value">{{ AGENT_LABEL }}</span>
-            </div>
-            <div class="field">
-              <span class="field-label">实例</span>
-              <code>{{ AGENT_URL_TEXT }}</code>
-            </div>
-            <div class="field">
-              <span class="field-label">任务</span>
-              <code>model-designer</code>
-            </div>
-            <p class="note">{{ AGENT_NOTE }}</p>
-          </div>
-          <p class="note">
-            登录后 Worker 只为本人的会话签发令牌，浏览器直连实例的会话流。模型密钥只在实例的环境变量或
-            apps/agent/.env.agent 里，这页不显示任何 Trigger.dev 密钥。
-          </p>
-        </section>
-
-        <section aria-labelledby="database-title">
-          <div class="section-heading">
-            <h2 id="database-title">数据库连接</h2>
-            <span class="caption">PostgreSQL</span>
-          </div>
-          <div class="panel database block">
-            <div class="field">
-              <span class="field-label">地址</span>
-              <code>{{ DB_ADDRESS }}</code>
-              <button aria-label="复制数据库地址" data-copy="{{ DB_ADDRESS }}" type="button">复制</button>
-            </div>
-            <div class="field">
-              <span class="field-label">数据库</span>
-              <code>postgres</code>
-            </div>
-            <div class="field">
-              <span class="field-label">用户名</span>
-              <code>postgres</code>
-            </div>
-            <details>
-              <summary>查看密码和连接串</summary>
-              <div class="field">
-                <span class="field-label">密码</span>
-                <code>{{ DB_PASSWORD }}</code>
-                <button aria-label="复制数据库密码" data-copy="{{ DB_PASSWORD }}" type="button">复制</button>
-              </div>
-              <code class="connection">{{ DB_URL }}</code>
-              <button aria-label="复制数据库连接串" data-copy="{{ DB_URL }}" type="button">复制连接串</button>
-            </details>
-          </div>
-          <p class="note">
-            账号数据在 auth schema，可用 psql、TablePlus 或 DBeaver 连接。此页含本地凭据，只由绑定 127.0.0.1 的本地
-            Worker 提供。
-          </p>
-        </section>
-      </div>
+          <p class="note">{{ AGENT_NOTE }}</p>
+        </div>
+        <p class="note">
+          Worker 不校验调用方，只为浏览器申请的会话签发令牌，浏览器再直连实例的会话流。模型密钥只在实例的环境变量或
+          apps/agent/.env.agent 里，这页不显示任何 Trigger.dev 密钥。
+        </p>
+      </section>
       <footer>
         <p>
-          在 Nx TUI 中切换查看 Web、Worker、智能体与 Supabase 日志。Ctrl-C 停止应用；Supabase
+          在 Nx TUI 中切换查看 Web、Worker、智能体与 Trigger.dev 日志。Ctrl-C 停止应用；Trigger.dev
           容器继续运行并保留数据，停止容器用
-          <code>pnpm nx run aiao-model-design:supabase-down</code>
+          <code>pnpm nx run aiao-model-design:trigger-down</code>
         </p>
-        <p id="copy-status" aria-live="polite" role="status"></p>
       </footer>
     </main>
-    <script>
-      document.addEventListener('click', async event => {
-        const button = event.target.closest('button[data-copy]');
-        if (!button) return;
-        const status = document.getElementById('copy-status');
-        try {
-          await navigator.clipboard.writeText(button.dataset.copy);
-          status.textContent = '已复制到剪贴板';
-        } catch {
-          status.textContent = '无法访问剪贴板，请选中文字复制';
-        }
-      });
-    </script>
   </body>
 </html>

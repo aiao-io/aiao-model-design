@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
- * AI 对话面板（MODEL-US-105）。
+ * AI 对话面板（MODEL-US-105），以及思考过程的显示（MODEL-US-106）。
  *
  * 跑在 `build-agent-fixture` 构建上：网关与会话传输换成了脚本化智能体（`src/e2e-fixture/`），
  * 按消息里的关键词回放预先写好的回复，工具产出照常写进本地 RxDB 的 AI 分支。
@@ -55,12 +55,18 @@ test.describe('AI 对话面板', () => {
     await expect(reply.getByText('博客模型建好了')).toBeVisible(TURN);
     await expect(input).toBeFocused();
     await expect(panel.getByRole('heading', { name: '设计一个博客系统：文章、评论和标签' })).toBeVisible();
-    expect(await blockKinds(reply)).toEqual(['text', 'tools', 'text']);
-    await expect(reply.getByRole('button', { name: /已完成 5 项操作 · 1 项未通过校验/ })).toBeVisible();
+    expect(await blockKinds(reply)).toEqual(['reasoning', 'text', 'tools', 'text']);
+    await expect(reply.getByRole('button', { name: /已完成 4 项操作 · 1 项未通过校验/ })).toBeVisible();
     await expect(reply.locator('li', { hasText: 'Post' }).first()).toBeVisible();
     await expect(reply.getByRole('button', { name: '复制' })).toBeVisible();
 
-    await reply.getByRole('button', { name: /已完成 5 项操作/ }).click();
+    // 思考过程在本轮结束后收起成一行，点开能看到全文
+    const thought = reply.getByRole('button', { name: '思考过程' });
+    await expect(thought).toHaveAttribute('aria-expanded', 'false');
+    await thought.click();
+    await expect(reply.locator('[data-block="reasoning"]')).toContainText('文章与评论一对多，评论随文章删除');
+
+    await reply.getByRole('button', { name: /已完成 4 项操作/ }).click();
     await expect(reply.locator('[data-state="failed"]')).toContainText('字段 Post.title 已存在');
 
     await expect(page.getByRole('button', { name: 'Post', exact: true })).toBeVisible();
@@ -160,11 +166,17 @@ test.describe('AI 对话面板', () => {
     await expect(panel.getByText('还没有对话')).toBeVisible();
   });
 
-  test('未登录时说明原因并给出登录入口，输入框禁用', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('md-agent-fixture', 'signed-out'));
+  test('不需要登录：打开面板就能输入，界面上没有账号或登录入口', async ({ page }) => {
     const panel = await openPanel(page);
-    await expect(panel.getByRole('heading', { name: '登录后使用 AI 建模' })).toBeVisible();
-    await expect(panel.getByRole('link', { name: '登录' })).toHaveAttribute('href', '/login.html');
+    await expect(panel.locator('textarea')).toBeEnabled();
+    await expect(panel.getByRole('link')).toHaveCount(0);
+  });
+
+  test('AI 服务未配置时说明原因，输入框禁用，也不引导去登录', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('md-agent-fixture', 'unconfigured'));
+    const panel = await openPanel(page);
+    await expect(panel.getByRole('heading', { name: 'AI 建模尚未配置' })).toBeVisible();
+    await expect(panel.getByRole('link')).toHaveCount(0);
     await expect(panel.locator('textarea')).toBeDisabled();
   });
 });

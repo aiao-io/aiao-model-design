@@ -15,3 +15,7 @@
 
 - [rendi 与 Trigger.dev 调研](agent-harness-research.md)：rendi 的 harness 形状、Trigger.dev `chat.agent` 能力与自建实例约束、对本应用的取舍。
 - [实施清单](agent-harness-tasks.md)：MODEL-EPIC-001 的实施切片与验证命令。
+
+## 历史归档
+
+- [本地开发环境的真实运行记录（2026-11-12）](local-dev-environment-2026-11-12.md)：含已移除的本地 Supabase 与测试账号的旧编排上的验收记录，不作为当前证据；当前的 MODEL-US-004 验收见[验收台账](../verification-report.md#本地开发环境)。

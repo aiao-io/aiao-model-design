@@ -10,6 +10,5 @@ function configure(proxy, options) {
 }
 
 module.exports = {
-  '/api/**': { target, secure: false, changeOrigin: true, configure },
-  '/bff/**': { target, secure: false, changeOrigin: true, configure }
+  '/api/**': { target, secure: false, changeOrigin: true, configure }
 };

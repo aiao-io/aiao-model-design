@@ -38,13 +38,12 @@ export const AGENT_BRANCH_CONTROL = new InjectionToken<AgentBranchControl>('AGEN
 /** AI 入口的可用状态。 */
 export type AgentAvailability =
   | { kind: 'loading' }
-  | { kind: 'ready'; apiUrl: string; task: string; userId: string }
+  | { kind: 'ready'; apiUrl: string; task: string }
   | { kind: 'unconfigured' }
-  | { kind: 'signed-out' }
   | { kind: 'unavailable'; message: string };
 
 /** 面板上说明「为什么现在不能发送」的提示。 */
-export type AgentNotice = 'loading' | 'unconfigured' | 'signed-out' | 'unavailable' | 'read-only' | null;
+export type AgentNotice = 'loading' | 'unconfigured' | 'unavailable' | 'read-only' | null;
 
 /** 新会话的默认名称，第一条消息发送后改成消息开头。 */
 export const NEW_SESSION_NAME = '新会话';
@@ -199,7 +198,7 @@ export class AgentConversationService {
     void this.refreshAvailability();
   }
 
-  /** 重新确认 Worker 配置与登录状态。 */
+  /** 重新确认 Worker 的智能体配置。 */
   async refreshAvailability(): Promise<void> {
     this.#availability.set(await this.#resolveAvailability());
     const record = this.#record();
@@ -333,9 +332,7 @@ export class AgentConversationService {
     if (!this.#gateway) return { kind: 'unconfigured' };
     try {
       const config = await this.#gateway.config();
-      if (!config.enabled) return { kind: 'unconfigured' };
-      const userId = await this.#gateway.currentUserId();
-      return userId ? { kind: 'ready', apiUrl: config.apiUrl, task: config.task, userId } : { kind: 'signed-out' };
+      return config.enabled ? { kind: 'ready', apiUrl: config.apiUrl, task: config.task } : { kind: 'unconfigured' };
     } catch (error) {
       return { kind: 'unavailable', message: messageOf(error) };
     }
@@ -363,7 +360,7 @@ export class AgentConversationService {
     if (availability.kind !== 'ready') return;
     const existing = this.#opened.get(record.id);
     if (existing) return this.#active.set(existing);
-    const chatId = `md-${availability.userId}-${record.id}`;
+    const chatId = `md-${record.id}`;
     const open = { record, chatId } as OpenConversation;
     const base = this.#createTransport({
       apiUrl: availability.apiUrl,

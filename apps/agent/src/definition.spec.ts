@@ -44,6 +44,14 @@ describe('parseAgentDefinition', () => {
     expect(definition.name).toBe('model-designer');
     expect(definition.tools.length).toBeGreaterThan(0);
   });
+
+  it('建模收尾不再单独调用校验：修改结果里的新问题当场修，validate_model 留给用户要求检查时用', () => {
+    const { system, tools } = parseAgentDefinition(source);
+    expect(system).not.toMatch(/^\d+\. validate_model/m);
+    expect(system).toContain('结果末尾会列出这些新问题，先修好再往下做');
+    expect(system).toContain('收尾时不用再调用 validate_model');
+    expect(tools).toContain('validate_model');
+  });
 });
 
 describe('pickTools', () => {

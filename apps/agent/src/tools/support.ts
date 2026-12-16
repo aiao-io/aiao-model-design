@@ -8,7 +8,8 @@ import {
   RELATION_KINDS,
   type SnapshotEntity,
   type SnapshotProperty,
-  type SnapshotRelation
+  type SnapshotRelation,
+  validateModel
 } from '@aiao-model-design/model-ops';
 import type { Tool } from 'ai';
 import { z } from 'zod';
@@ -80,12 +81,27 @@ export function failed(errors: readonly string[]): ModelToolOutput {
   return { ok: false, errors: [...errors] };
 }
 
-/** 对草稿应用一批操作：全部通过才推进草稿并返回 ops，否则返回逐条原因、草稿不变。 */
+/** 修改之后整体校验里新出现的问题；修改之前就有的问题（包括用户手工留下的）不算。 */
+function introducedIssues(before: ModelSnapshot, after: ModelSnapshot): string[] {
+  const known = new Set(validateModel(before));
+  return validateModel(after).filter(issue => !known.has(issue));
+}
+
+/**
+ * 对草稿应用一批操作：全部通过才推进草稿并返回 ops，否则返回逐条原因、草稿不变。
+ *
+ * 成功后对整个模型再校验一次，把这次修改带来的新问题附在 summary 后面：模型当场看到、当场修，
+ * 不必在收尾时再多调一次 validate_model。
+ */
 export function commit(deps: ToolDeps, ops: ModelOp[], summary: string): ModelToolOutput {
-  const result = applyOps(deps.draft.get(), ops);
+  const before = deps.draft.get();
+  const result = applyOps(before, ops);
   if (!result.ok) return failed(result.errors.map(error => error.message));
   deps.draft.set(result.snapshot);
-  return { ok: true, ops, summary };
+  const issues = introducedIssues(before, result.snapshot);
+  if (!issues.length) return { ok: true, ops, summary };
+  const list = issues.map(issue => `- ${issue}`).join('\n');
+  return { ok: true, ops, summary: `${summary}\n这次修改后模型有 ${issues.length} 个新问题：\n${list}` };
 }
 
 /** 模型只读 summary 或失败原因，看不到 ops 里的 UUID。 */

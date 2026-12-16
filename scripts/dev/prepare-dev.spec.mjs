@@ -5,7 +5,6 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { parseEnv } from 'node:util';
 import { renderDashboard, writeDevelopmentConfig } from './prepare-dev.mjs';
-import { developmentAccounts } from './seed-accounts.mjs';
 import { webUrl } from './services.mjs';
 
 async function readPrivateFile(file) {
@@ -29,22 +28,9 @@ const config = {
     directory: '../../dist/apps/web/browser',
     binding: 'ASSETS',
     not_found_handling: 'single-page-application',
-    run_worker_first: ['/api/*', '/bff/*', '/health']
+    run_worker_first: ['/api/*', '/health']
   },
   observability: { enabled: true }
-};
-
-const local = {
-  url: 'http://127.0.0.1:54421',
-  databaseUrl: 'postgresql://postgres:local-database-password@127.0.0.1:54422/postgres',
-  env: {
-    API_PORT: '54421',
-    DB_PORT: '54422',
-    POSTGRES_PASSWORD: 'local-database-password',
-    JWT_SECRET: 'private-jwt-secret',
-    ANON_KEY: 'local-anon-key',
-    SERVICE_ROLE_KEY: 'private-service-role-key'
-  }
 };
 
 const deployed = {
@@ -54,20 +40,22 @@ const deployed = {
   secretKey: 'tr_prod_private0123456789abcdef'
 };
 
+const userVars = 'TRIGGER_API_URL="https://trigger.example.test"\n';
+
 async function product(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'model-dev-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const api = path.join(root, 'apps/api');
   await mkdir(api, { recursive: true });
   await writeFile(path.join(api, 'wrangler.jsonc'), JSON.stringify(config, null, 2));
-  await writeFile(path.join(api, '.dev.vars'), 'SUPABASE_URL="https://remote.supabase.co"\n');
+  await writeFile(path.join(api, '.dev.vars'), userVars);
   const localDev = path.join(api, '.wrangler/local-dev');
   return { root, api, localDev, secrets: path.join(localDev, '.dev.vars') };
 }
 
 test('Worker 的本地配置与密钥只写进忽略的 local-dev 目录，导航页不含服务端密钥', async t => {
   const { root, api, localDev, secrets } = await product(t);
-  await writeDevelopmentConfig(root, { local, agent: deployed });
+  await writeDevelopmentConfig(root, { agent: deployed });
 
   const generated = JSON.parse(await readFile(path.join(localDev, 'wrangler.json'), 'utf8'));
   const assets = path.join(localDev, 'assets');
@@ -81,50 +69,41 @@ test('Worker 的本地配置与密钥只写进忽略的 local-dev 目录，导�
 
   const homepage = await readPrivateFile(path.join(assets, 'index.html'));
   assert.match(homepage, /<title>Aiao Model Design 开发导航<\/title>/);
-  for (const href of [
-    `${webUrl}/model-designer/canvas`,
-    `${webUrl}/login.html`,
-    '/api/agent/config',
-    local.url,
-    deployed.apiUrl
-  ])
+  for (const href of [`${webUrl}/model-designer/canvas`, '/api/agent/config', deployed.apiUrl])
     assert.ok(homepage.includes(`href="${href}"`), href);
-  for (const account of developmentAccounts) {
-    assert.ok(homepage.includes(account.email));
-    assert.ok(homepage.includes(account.password));
-  }
-  assert.ok(homepage.includes(local.env.POSTGRES_PASSWORD));
-  assert.ok(homepage.includes('127.0.0.1:54422'));
   assert.ok(homepage.includes('data-agent="deployed"'));
-  for (const secret of [local.env.JWT_SECRET, local.env.SERVICE_ROLE_KEY, local.env.ANON_KEY, deployed.secretKey])
-    assert.ok(!homepage.includes(secret), secret);
+  assert.ok(!homepage.includes(deployed.secretKey), deployed.secretKey);
   assert.doesNotMatch(homepage, /\{\{.*?\}\}/);
+  assert.doesNotMatch(homepage, /Supabase|登录|login|测试账号|PostgreSQL/i);
   assert.match(await readFile(path.join(assets, '_headers'), 'utf8'), /Cache-Control: no-store/);
 
   assert.deepEqual(
     { ...parseEnv(await readPrivateFile(secrets)) },
     {
-      SUPABASE_URL: local.url,
-      SUPABASE_ANON_KEY: local.env.ANON_KEY,
       TRIGGER_API_URL: deployed.apiUrl,
       TRIGGER_SECRET_KEY: deployed.secretKey
     }
   );
   assert.ok(!JSON.stringify(generated).includes(deployed.secretKey));
-  assert.equal(await readFile(path.join(api, '.dev.vars'), 'utf8'), 'SUPABASE_URL="https://remote.supabase.co"\n');
+  assert.equal(await readFile(path.join(api, '.dev.vars'), 'utf8'), userVars);
   assert.deepEqual(JSON.parse(await readFile(path.join(api, 'wrangler.jsonc'), 'utf8')), config);
 
-  await writeDevelopmentConfig(root, {
-    local: { ...local, env: { ...local.env, ANON_KEY: 'rotated-anon-key' } },
-    agent: deployed
-  });
-  assert.equal(parseEnv(await readPrivateFile(secrets)).SUPABASE_ANON_KEY, 'rotated-anon-key');
+  const rotated = { ...deployed, secretKey: 'tr_prod_rotated0123456789abcdef' };
+  await writeDevelopmentConfig(root, { agent: rotated });
+  assert.deepEqual(
+    { ...parseEnv(await readPrivateFile(secrets)) },
+    {
+      TRIGGER_API_URL: rotated.apiUrl,
+      TRIGGER_SECRET_KEY: rotated.secretKey
+    }
+  );
 });
 
-test('AI 未启用时 Worker 拿不到 Trigger.dev 配置，导航页说明怎么开启', async t => {
+test('AI 未启用时 Worker 拿不到 Trigger.dev 配置，上一次留下的密钥被清掉，导航页说明怎么开启', async t => {
   const { root, localDev, secrets } = await product(t);
-  await writeDevelopmentConfig(root, { local, agent: { mode: 'disabled' } });
-  assert.deepEqual(Object.keys(parseEnv(await readPrivateFile(secrets))).sort(), ['SUPABASE_ANON_KEY', 'SUPABASE_URL']);
+  await writeDevelopmentConfig(root, { agent: deployed });
+  await writeDevelopmentConfig(root, { agent: { mode: 'disabled' } });
+  assert.equal(await readPrivateFile(secrets), '');
   const homepage = await readFile(path.join(localDev, 'assets/index.html'), 'utf8');
   assert.ok(homepage.includes('data-agent="disabled"'));
   assert.ok(homepage.includes('nx dev 会自动恢复 key 与项目 ref'));
