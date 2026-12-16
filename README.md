@@ -35,7 +35,7 @@ Worker 接口：
 
 - [model-designer.md](apps/agent/src/model-designer.md)：frontmatter 声明名称、默认模型（`deepseek:deepseek-flash`）与工具清单，正文是系统提示词。清单里有未注册的工具时启动即失败。
 - [tools/](apps/agent/src/tools/index.ts)：一工具一文件。工具只收名称、不收 UUID；新对象的 ID 由工具生成，`link_entities` 一次创建两端关系，删除实体时清理指向它的关系。修改成功后再校验整个模型，把这次修改带来的新问题附在结果末尾，模型当场修，收尾不再单独调用 `validate_model`。
-- [chat.ts](apps/agent/src/chat.ts)：每轮用浏览器快照新建草稿并绑定工具，在最新用户消息之前注入 `<model_state>` 与 `<since_your_last_turn>` 回读块。每轮结束后 run 热机 5 分钟（Worker 建会话触发的预热 run 只热机 30 秒）；模型调用经 `@ai-sdk/otel` 记成 run trace 里的 span。取舍见 [D-13](requirements/decisions.md#d-13对话提速的取舍)。
+- [chat.ts](apps/agent/src/chat.ts)：每轮用浏览器快照新建草稿并绑定工具，在最新用户消息之前注入 `<model_state>` 与 `<since_your_last_turn>` 回读块。每轮结束后 run 热机 5 分钟（Worker 建会话触发的预热 run 只热机 30 秒）；面板按发生顺序展示模型的 reasoning 片段，生成时展开、结束后可折叠；模型调用经 `@ai-sdk/otel` 记成 run trace 里的 span。取舍见 [D-13](requirements/decisions.md#d-13对话提速的取舍)。
 - 模型：`AGENT_MODEL` 覆盖默认模型，支持 `deepseek:<model>`（`DEEPSEEK_API_KEY`，可选 `DEEPSEEK_BASE_URL`）与 `anthropic:<model>`（`ANTHROPIC_API_KEY`，可选 `ANTHROPIC_BASE_URL`）。
 
 ## 本地运行
