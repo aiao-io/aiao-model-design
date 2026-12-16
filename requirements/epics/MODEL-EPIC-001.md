@@ -22,7 +22,7 @@ owner: jimmy
 - [x] 需求不清时先提问再建模（[MODEL-US-104](../stories/agent/MODEL-US-104-clarifying-questions.md)）。
 - [x] AI 面板打开即可对话，按发生顺序呈现回复与操作，在面板里审阅、合并或丢弃 AI 的修改（[MODEL-US-105](../stories/agent/MODEL-US-105-chat-panel-experience.md)）。
 - [ ] 去掉登录，API 暂不限制访问；访问控制留到需要时再设计，去掉登录后的真实环境验收待做（[MODEL-US-005](../stories/platform/MODEL-US-005-remove-login-open-api.md)）。
-- [ ] 对话提速、思考过程可见：显示思考，续聊不再等检查点恢复，建模一轮少一次模型调用，模型调用进 run trace；2026-12-16 已部署并在线上复测通过，待合并到 main（[MODEL-US-106](../stories/agent/MODEL-US-106-faster-turns-visible-reasoning.md)）。
+- [x] 对话提速、思考过程可见：显示思考，续聊不再等检查点恢复，建模一轮少一次模型调用，模型调用进 run trace；2026-12-16 已部署并在线上复测通过，已合并到 main（[MODEL-US-106](../stories/agent/MODEL-US-106-faster-turns-visible-reasoning.md)）。
 
 ## 故事
 

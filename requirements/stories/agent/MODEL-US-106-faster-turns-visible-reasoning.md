@@ -1,7 +1,7 @@
 ---
 id: MODEL-US-106
 title: 对话提速与思考过程可见
-status: In Progress
+status: Done
 priority: High
 epic: MODEL-EPIC-001
 created: 2026-12-16
@@ -67,6 +67,7 @@ capabilities: []
 - #5：`apps/agent/src/definition.spec.ts`。#6：`apps/agent/src/chat.spec.ts`「模型调用的 trace」。
 - #7～#9：2026-12-16 部署智能体 `20261215.1` 与 Worker 后在线上复测通过：trace 里每次模型调用一个 span（带首字时间与 token 数）；3 分钟后续聊首字 0.60 秒；预热 run 30 秒后挂起；真实 DeepSeek 建模一轮 3 次模型调用、没有收尾校验。数据见[验收台账](../../verification-report.md#对话提速与思考过程)。
 - #10：命令与结果见[验收台账](../../verification-report.md#对话提速与思考过程)。
+- 实现已随 [PR #8](https://github.com/aiao-io/aiao-model-design/pull/8) 合入 `main`，10 条 AC 均有对应证据。
 
 ## 技术笔记
 
