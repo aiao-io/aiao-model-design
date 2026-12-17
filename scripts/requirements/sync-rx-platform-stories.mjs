@@ -6,20 +6,21 @@ import { parseFrontmatter } from '../audit/requirements-consistency.mjs';
 import { PLATFORM_INDEX } from '../check-requirements.mjs';
 
 /**
- * 从 aiao-io/rxdb 的固定提交生成平台故事镜像索引（requirements/external/rxdb-platform-stories.json）。
+ * 从 aiao-io/aiao 的固定提交生成平台故事镜像索引（requirements/external/rx-platform-stories.json）。
  *
- * 用法：node scripts/requirements/sync-rxdb-platform-stories.mjs --rxdb <aiao-io/rxdb 本地检出> [--commit <sha>]
- * 默认提交是拆仓时的 rxdb 0.0.29 发布提交；换提交时同步更新需求文档里指向 rxdb 的固定提交链接。
+ * 用法：node scripts/requirements/sync-rx-platform-stories.mjs --aiao <aiao-io/aiao 本地检出> [--commit <sha>]
+ * 默认提交是 aiao-io/aiao 的 0.0.30 发布提交（tag v0.0.30）；换提交时把它登记进 check-requirements.mjs 的
+ * `PLATFORM_COMMITS.aiao`，并同步更新需求文档里指向平台故事的固定提交链接。
  */
-const DEFAULT_COMMIT = '3e75ddd35af44a056dc4794555642fde17c15e35';
+const DEFAULT_COMMIT = '555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996';
 const STORY_FILE = /^requirements\/stories\/(?:[\w-]+\/)*(US-\d+)-[^/]+\.md$/;
 
 const { values } = parseArgs({
-  options: { rxdb: { type: 'string' }, commit: { type: 'string', default: DEFAULT_COMMIT } }
+  options: { aiao: { type: 'string' }, commit: { type: 'string', default: DEFAULT_COMMIT } }
 });
-if (!values.rxdb) throw new Error('缺少 --rxdb <aiao-io/rxdb 本地检出路径>');
+if (!values.aiao) throw new Error('缺少 --aiao <aiao-io/aiao 本地检出路径>');
 
-const git = (...args) => execFileSync('git', ['-C', path.resolve(values.rxdb), ...args], { encoding: 'utf8' });
+const git = (...args) => execFileSync('git', ['-C', path.resolve(values.aiao), ...args], { encoding: 'utf8' });
 const commit = git('rev-parse', '--verify', `${values.commit}^{commit}`).trim();
 const files = git('ls-tree', '-r', '--name-only', commit, 'requirements/stories').split('\n');
 
@@ -30,7 +31,7 @@ const entries = files.flatMap(file => {
   // 同目录下的证据、附录等配套文档没有 frontmatter id，不是故事
   if (!fm?.id) return [];
   if (fm.id !== match[1] || !fm.title) throw new Error(`${file}: frontmatter 的 id 与文件名不符或缺少 title`);
-  return [{ id: fm.id, title: fm.title, path: file, url: `https://github.com/aiao-io/rxdb/blob/${commit}/${file}` }];
+  return [{ id: fm.id, title: fm.title, path: file, url: `https://github.com/aiao-io/aiao/blob/${commit}/${file}` }];
 });
 entries.sort((a, b) => Number(a.id.slice(3)) - Number(b.id.slice(3)));
 

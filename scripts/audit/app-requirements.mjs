@@ -1,5 +1,6 @@
 import { open, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { platformLinkProblems } from './platform-links.mjs';
 import {
   acIdsOf,
   checkFrontmatter,
@@ -10,7 +11,6 @@ import {
   STATUS_EMOJI,
   SUMMARY_ROWS
 } from './requirements-consistency.mjs';
-import { rxdbLinkProblems } from './rxdb-links.mjs';
 
 /** 应用需求编号的全部正则，按应用短前缀（如 `ADMIN`、`MODEL`）生成。 */
 function idPatterns(prefix) {
@@ -229,8 +229,8 @@ async function checkCapabilities(stories, platformIndex, errors) {
   if (!references.length) return;
   const known = new Set(JSON.parse(await readFile(platformIndex, 'utf8')).map(entry => entry.id));
   for (const { story, id } of references) {
-    if (!/^rxdb:US-\d+$/.test(id) || !known.has(id.slice(5)))
-      errors.push(`${story.rel}: capabilities ${id} 必须引用存在的 rxdb:US-XXX 平台故事`);
+    if (!/^rx:US-\d+$/.test(id) || !known.has(id.slice(3)))
+      errors.push(`${story.rel}: capabilities ${id} 必须引用存在的 rx:US-XXX 平台故事`);
   }
 }
 
@@ -319,9 +319,9 @@ async function checkLink(doc, raw, errors) {
   }
 }
 
-async function checkLinks(documents, errors, { rxdbCommits, skip = () => false }) {
+async function checkLinks(documents, errors, { platformCommits, skip = () => false }) {
   for (const doc of documents) {
-    errors.push(...rxdbLinkProblems(doc, rxdbCommits));
+    errors.push(...platformLinkProblems(doc, platformCommits));
     const targets = [...maskCode(doc.text).matchAll(/\]\((?:<([^>]+)>|([^\s)]+))(?:\s+"[^"]*")?\)/g)].map(
       match => match[1] ?? match[2]
     );
@@ -334,12 +334,13 @@ async function checkLinks(documents, errors, { rxdbCommits, skip = () => false }
  *
  * @param options.appRoot 应用目录（含 `requirements/`）
  * @param options.prefix 应用短前缀，故事为 `<prefix>-US-XXX`、史诗为 `<prefix>-EPIC-XXX`
- * @param options.platformIndex rxdb 平台故事镜像索引（JSON 数组，每项含 `id`），用于解析 `capabilities` 引用
- * @param options.rxdbCommits 登记过的 rxdb 固定提交（40 位 SHA）。需求文档（含模板、frontmatter、代码块）里出现的每一处
- *   aiao-io/rxdb 引用都检查，不论写法、也不论 GitHub 是否渲染成链接，文件引用必须钉其中之一（规则见 rxdb-links.mjs）。
+ * @param options.platformIndex 平台故事镜像索引（JSON 数组，每项含 `id`），用于解析 `capabilities: [rx:US-XXX]` 引用
+ * @param options.platformCommits 平台仓库名 → 该仓库登记过的固定提交（40 位 SHA）。需求文档（含模板、frontmatter、代码块）里
+ *   出现的每一处平台仓库引用都检查，不论写法、也不论 GitHub 是否渲染成链接，文件引用必须钉该仓库登记的提交之一（规则见
+ *   platform-links.mjs）。
  *   只校验钉没钉登记的 SHA，不离线核对路径
  */
-export async function checkAppRequirements({ appRoot, prefix, platformIndex, rxdbCommits }) {
+export async function checkAppRequirements({ appRoot, prefix, platformIndex, platformCommits }) {
   const ids = idPatterns(prefix);
   const errors = [];
   const requirementsRoot = path.join(appRoot, 'requirements');
@@ -371,9 +372,9 @@ export async function checkAppRequirements({ appRoot, prefix, platformIndex, rxd
     if (story.fm.status !== 'Done' && !roadmap.includes(story.fm.id))
       errors.push(`roadmap.md: 未覆盖未关闭故事 ${story.fm.id}`);
   }
-  await checkLinks(documents, errors, { rxdbCommits });
+  await checkLinks(documents, errors, { platformCommits });
   const templateDocs = await readTemplates(requirementsRoot, prefix, errors);
-  await checkLinks(templateDocs, errors, { rxdbCommits, skip: target => PLACEHOLDER_LINK.test(target) });
+  await checkLinks(templateDocs, errors, { platformCommits, skip: target => PLACEHOLDER_LINK.test(target) });
   return { errors, counts };
 }
 

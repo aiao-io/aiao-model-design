@@ -1,9 +1,10 @@
 /**
- * scripts/audit/rxdb-links.mjs
+ * scripts/audit/platform-links.mjs
  *
- * 需求文档里指向 aiao-io/rxdb 的引用必须钉登记过的提交。门禁在原文上逐行做 fail closed 扫描，不解析 Markdown /
- * HTML：文档里（含模板、frontmatter、代码块）出现的每一处 `github.com/aiao-io/rxdb` 或
- * `raw.githubusercontent.com/aiao-io/rxdb` 都检查，不论写法，也不论 GitHub 会不会把它渲染成链接。
+ * 需求文档里指向平台仓库的引用必须钉登记过的提交。平台仓库是 aiao-io/aiao（0.0.30 起）与拆仓来源 aiao-io/rxdb
+ * （0.0.29 及更早），每个仓库各有一份登记的提交。门禁在原文上逐行做 fail closed 扫描，不解析 Markdown /
+ * HTML：文档里（含模板、frontmatter、代码块）出现的每一处 `github.com/aiao-io/<平台仓库>` 或
+ * `raw.githubusercontent.com/aiao-io/<平台仓库>` 都检查，不论写法，也不论 GitHub 会不会把它渲染成链接。
  *
  * 1. 预处理（逐行，保证行号准确）：解码 HTML 实体（命名与数字）→ 删掉制表符、换行、回车（浏览器解析 URL 时会删，
  *    换行只可能来自 `&NewLine;` / `&#10;` 这类实体）→
@@ -13,12 +14,12 @@
  *    数字、`.`、`-`，末尾可带一个 `.`，可带端口），后面紧跟 `/`。协议有无都匹配；每处主机单独判定。
  * 3. 读路径段：连续的 `/` 折叠；段一直读到边界字符为止。边界是 `/`、ASCII 空白、`?`、`#` 与 ASCII 定界符
  *    ``< > " ' ` ( ) [ ] { } |``，段里的非 ASCII 字符和 `%` 都算段的一部分；判定前对每段做百分号解码。
- *    前两段（不区分大小写）是 aiao-io / rxdb 才算本仓库，`rxdb-test`、`rxdb.git` 不算。
+ *    前两段（不区分大小写）是 aiao-io / 登记的平台仓库名才算平台仓库，`rxdb-test`、`aiao.git`、`aiao-desktop` 不算。
  * 4. 点段：从主机后的 `/` 一直到 ASCII 空白、`?`、`#` 为止（定界符不截断：GitHub 的裸 URL 自动链接会把
- *    `'`、`)`、`>` 等一并放进 href），只要出现 `.` / `..`（含解码后的 `%2e`），且原路径或解析点段后的路径属于本仓库，
+ *    `'`、`)`、`>` 等一并放进 href），只要出现 `.` / `..`（含解码后的 `%2e`），且原路径或解析点段后的路径属于平台仓库，
  *    就报错。
  * 5. 判定：仓库根放行；`blob` / `tree` / `raw` / `blame` 与 raw.githubusercontent.com 的 ref 必须是登记过的 40 位
- *    SHA（只有模板允许写成 `<…>` 或 `XXX`）；`pull/<N>`（及子页 files / commits / checks）、`issues/<N>`、
+ *    SHA（登记在该仓库名下；只有模板允许写成 `<…>` 或 `XXX`）；`pull/<N>`（及子页 files / commits / checks）、`issues/<N>`、
  *    `commit/<40 位 SHA>`、`actions/runs/<N>` 放行；其余一律报「无法识别」。
  */
 
@@ -42,7 +43,7 @@ const REPO_NAME_CHAR = /^[A-Za-z0-9._-]$/;
 /** 报错片段往前带上协议、`//`、userinfo 时允许的字符。 */
 const SCHEME_CHAR = /^[A-Za-z0-9+.:/@%_~-]$/;
 
-const FIX_PIN = '把 ref 换成 RXDB_COMMITS 里登记的 40 位 SHA';
+const FIX_PIN = '把 ref 换成 PLATFORM_COMMITS 里为该仓库登记的 40 位 SHA';
 const FIX_PAGE =
   '只放行仓库根、pull/<N>（及 /files、/commits、/checks）、issues/<N>、commit/<40 位 SHA>、actions/runs/<N>；' +
   '文件引用要钉登记的提交。URL 后紧跟的文字会被读进路径：在 URL 后加空格，或改用 <URL>、[文字](URL)';
@@ -59,14 +60,15 @@ export function normalizeLine(line) {
 }
 
 /**
- * 检查一份文档里每一处 aiao-io/rxdb 引用。
+ * 检查一份文档里每一处平台仓库引用。
  *
  * @param doc `rel` 为报错用的相对路径，`text` 为原文；`rel` 以 `.template.md` 结尾的模板允许 ref 写占位符
- * @param rxdbCommits 登记过的 rxdb 固定提交（40 位小写 SHA）
+ * @param platformCommits 平台仓库名（aiao-io 下，小写）→ 该仓库登记过的固定提交（40 位小写 SHA）
  * @returns 报错，每条形如 `文件:行号: 说明 → 原文片段`
  */
-export function rxdbLinkProblems(doc, rxdbCommits) {
-  const options = { commits: new Set(rxdbCommits), allowPlaceholders: doc.rel.endsWith('.template.md') };
+export function platformLinkProblems(doc, platformCommits) {
+  const commits = new Map(Object.entries(platformCommits).map(([repo, shas]) => [repo, new Set(shas)]));
+  const options = { commits, allowPlaceholders: doc.rel.endsWith('.template.md') };
   return doc.text
     .split('\n')
     .flatMap((line, index) =>
@@ -163,32 +165,35 @@ function judge(text, { path, raw }, options) {
   const read = readSegments(text, path, options.allowPlaceholders);
   const segments = read.segments.map(percentDecode);
   const span = dotSpan(text, path);
-  if (span.hasDot && (isRxdb(segments) || isRxdb(span.resolved)))
-    return { message: `点段出现在 aiao-io/rxdb 引用的路径里，无法确定指向哪里，${FIX_DOT}`, end: span.end };
-  if (!isRxdb(segments)) return null;
-  const kind = classify(segments, read.segments, raw, options);
+  const repo = platformRepo(segments, options.commits);
+  const dotRepo = repo ?? platformRepo(span.resolved, options.commits);
+  if (span.hasDot && dotRepo)
+    return { message: `点段出现在 aiao-io/${dotRepo} 引用的路径里，无法确定指向哪里，${FIX_DOT}`, end: span.end };
+  if (!repo) return null;
+  const kind = classify(segments, read.segments, raw, repo, options);
   if (kind === 'unpinned')
-    return { message: `指向 aiao-io/rxdb 文件的引用必须钉登记过的提交，${FIX_PIN}`, end: read.end };
-  if (kind === 'unknown') return { message: `无法识别的 aiao-io/rxdb 引用：${FIX_PAGE}`, end: read.end };
+    return { message: `指向 aiao-io/${repo} 文件的引用必须钉登记过的提交，${FIX_PIN}`, end: read.end };
+  if (kind === 'unknown') return { message: `无法识别的 aiao-io/${repo} 引用：${FIX_PAGE}`, end: read.end };
   return null;
 }
 
-/** owner 是 aiao-io，repo 段开头的仓库名字符恰好是 rxdb（不区分大小写）。 */
-function isRxdb(segments) {
-  if (segments.length < 2 || segments[0].toLowerCase() !== 'aiao-io') return false;
+/** owner 是 aiao-io，repo 段开头的仓库名字符恰好是某个登记的平台仓库名（不区分大小写）；返回该仓库名，否则 null。 */
+function platformRepo(segments, commits) {
+  if (segments.length < 2 || segments[0].toLowerCase() !== 'aiao-io') return null;
   let name = '';
   for (const ch of segments[1]) {
     if (!REPO_NAME_CHAR.test(ch)) break;
     name += ch;
   }
-  return name.toLowerCase() === 'rxdb';
+  name = name.toLowerCase();
+  return commits.has(name) ? name : null;
 }
 
-function classify(segments, rawSegments, rawHost, { commits, allowPlaceholders }) {
-  if (segments[1].toLowerCase() !== 'rxdb') return 'unknown';
+function classify(segments, rawSegments, rawHost, repo, { commits, allowPlaceholders }) {
+  if (segments[1].toLowerCase() !== repo) return 'unknown';
   const rest = segments.slice(2);
   const pinned = index =>
-    commits.has(rest[index]) || (allowPlaceholders && PLACEHOLDER_REF.test(rawSegments[index + 2] ?? '')) ?
+    commits.get(repo).has(rest[index]) || (allowPlaceholders && PLACEHOLDER_REF.test(rawSegments[index + 2] ?? '')) ?
       'ok'
     : 'unpinned';
   if (rest.length === 0) return 'ok';

@@ -2,7 +2,7 @@
 
 ## D-01：应用需求独立管理
 
-模型设计器使用 `MODEL-US-*` / `MODEL-EPIC-*` 编号，在本目录独立统计和验收。平台能力（版本控制、分支合并等）留在 rxdb 仓库的根 requirements，用 `capabilities` 引用；平台故事完成不代表本应用已接线或验收。结构门禁的校验逻辑在 `scripts/audit/app-requirements.mjs`（拆仓前与 rxdb 的 Admin 应用共用，拆仓后由本仓库维护），只绑定本应用前缀。
+模型设计器使用 `MODEL-US-*` / `MODEL-EPIC-*` 编号，在本目录独立统计和验收。平台能力（版本控制、分支合并等）在平台仓库 aiao-io/aiao 的根 requirements，用 `capabilities` 引用；平台故事完成不代表本应用已接线或验收。结构门禁的校验逻辑在 `scripts/audit/app-requirements.mjs`（拆仓前与 rxdb 的 Admin 应用共用，拆仓后由本仓库维护），只绑定本应用前缀。
 
 ## D-02：智能体运行在自建 Trigger.dev，Worker 只签发会话
 
@@ -12,7 +12,7 @@
 
 ## D-03：本地模型是真相源
 
-浏览器本地 RxDB 中的设计是模型真相源。每次发送消息时，浏览器把当前模型快照随消息元数据发出；智能体在服务端草稿上执行工具，草稿只活在当前轮，下一轮重新以浏览器快照为准。
+浏览器本地 AiaoRx 中的设计是模型真相源。每次发送消息时，浏览器把当前模型快照随消息元数据发出；智能体在服务端草稿上执行工具，草稿只活在当前轮，下一轮重新以浏览器快照为准。
 
 工具输出携带操作日志 `ops`。浏览器按 `toolCallId` 幂等地把 ops 写进 AI 分支：首个写入到达时才 fork 分支，重放或重连时同一个 `toolCallId` 只写一次。合并或丢弃 AI 分支由用户决定，这是智能体自己完成不了的「第二把钥匙」；智能体不直接改动用户所在的分支。
 
@@ -44,7 +44,7 @@ TDD 的主力是离线测试：共享纯函数单测，`mockChatAgent` 配合模
 
 需要真实自建实例、真实 DeepSeek 或真实浏览器会话流的 AC 单独成行，拿到真实环境证据前保持待验，并记在[验收台账](verification-report.md)。离线证据不能代替真实环境证据。
 
-AI 面板的界面交互（2026-12-14，[MODEL-US-105](stories/agent/MODEL-US-105-chat-panel-experience.md)）在浏览器层验收：web 的 `build-agent-fixture` 构建用 fileReplacements 把 `src/app/agent-providers.ts` 换成 `src/e2e-fixture/` 的脚本化智能体（网关与会话传输），按消息关键词回放预先写好的回复，工具产出照常写进本地 RxDB 的 AI 分支；`aiao-model-design-web-e2e` 在它上面跑 Chromium 用例，生产构建的冒烟用例不变。这一层证明界面与会话服务、AI 分支的接线，不证明智能体或模型的行为；本地预览用 `pnpm nx run aiao-model-design-web:serve:agent-fixture`（4430 端口）。
+AI 面板的界面交互（2026-12-14，[MODEL-US-105](stories/agent/MODEL-US-105-chat-panel-experience.md)）在浏览器层验收：web 的 `build-agent-fixture` 构建用 fileReplacements 把 `src/app/agent-providers.ts` 换成 `src/e2e-fixture/` 的脚本化智能体（网关与会话传输），按消息关键词回放预先写好的回复，工具产出照常写进本地 AiaoRx 的 AI 分支；`aiao-model-design-web-e2e` 在它上面跑 Chromium 用例，生产构建的冒烟用例不变。这一层证明界面与会话服务、AI 分支的接线，不证明智能体或模型的行为；本地预览用 `pnpm nx run aiao-model-design-web:serve:agent-fixture`（4430 端口）。
 
 ## D-08：AI 分支的 fork 记录持久化
 
@@ -71,7 +71,7 @@ AI 面板的界面交互（2026-12-14，[MODEL-US-105](stories/agent/MODEL-US-10
 
 2026-11-13 用户拍板：取消设计器的版本管理功能，后续重新设计。现有实现把「另一个模型设计」当快照做实体集对比，并用它整体覆盖回滚目标设计——这与平台版本控制（US-301）和 AI 分支（D-08）语义重叠、方向未定，先撤下入口避免误导。
 
-移除范围：`version-manager` 弹窗组件与其测试、`DesignDiffService` 与其测试、`ModelDesignService.rollback` 与二次确认文案、工具栏两处入口与 i18n 版本管理文案。`copy` 与快照克隆工具保留，复制设计不受影响；RxDB 自带的版本管理器插件（撤销/重做、AI 分支的 fork/merge/discard）不受影响，D-08 中「交给用户在版本管理里处理」同步改为「分支管理」。
+移除范围：`version-manager` 弹窗组件与其测试、`DesignDiffService` 与其测试、`ModelDesignService.rollback` 与二次确认文案、工具栏两处入口与 i18n 版本管理文案。`copy` 与快照克隆工具保留，复制设计不受影响；AiaoRx 自带的版本管理器插件（撤销/重做、AI 分支的 fork/merge/discard）不受影响，D-08 中「交给用户在版本管理里处理」同步改为「分支管理」。
 
 重新设计时的输入：平台 US-301 版本控制、AI 分支的 fork 记录恢复（D-08），以及 SQL 执行弹窗已有的 rollback-only 预检。
 
@@ -82,7 +82,7 @@ AI 面板的界面交互（2026-12-14，[MODEL-US-105](stories/agent/MODEL-US-10
 - **删掉的**：Worker 的 `/bff/auth/*`、Supabase 会话校验与 `SUPABASE_URL`、`SUPABASE_ANON_KEY` 绑定；web 的登录页、AI 面板里的账号入口、`AgentGateway.currentUserId` 与「未登录」状态；本地开发环境里只为登录而起的 Supabase 栈与测试账号。编辑与保存模型本来就不需要登录，不受影响。
 - **留下的**：`POST /api/agent/session` 只校验 `chatId` 的格式（`md-` 开头的安全字符），不看调用方；`chatId` 由浏览器按 `md-<本地会话 ID>` 生成。跨站的浏览器写请求仍被拒绝（403）。
 - **代价**：
-  - 没有归属。`chatId` 里的会话 ID 是唯一把会话令牌限定到一个会话的东西：知道某个 `chatId` 的人就能为它申请令牌，读写那个会话。会话 ID 是本地 RxDB 生成的 UUID v7（毫秒时间戳加 74 位随机数），无法枚举，但它不是专门为保密设计的密钥，不再有「Worker 只为本人签发」的保证。
+  - 没有归属。`chatId` 里的会话 ID 是唯一把会话令牌限定到一个会话的东西：知道某个 `chatId` 的人就能为它申请令牌，读写那个会话。会话 ID 是本地 AiaoRx 生成的 UUID v7（毫秒时间戳加 74 位随机数），无法枚举，但它不是专门为保密设计的密钥，不再有「Worker 只为本人签发」的保证。
   - 任何能访问 Worker 的人都能用 Worker 的 `TRIGGER_SECRET_KEY` 在实例上创建会话，模型与算力费用对所有访问者敞开，没有配额，也没有限流。
   - 同源检查只挡浏览器里的跨站页面，挡不住脚本直接调用。
 - **何时重看**：部署对公网开放，或费用开始要紧时。谁能用、怎么认证、配额多少，都留到那时设计（见 [future-requirements](future-requirements.md)）；本决策不预设方案，也不为它预留接口。

@@ -30,5 +30,5 @@ __*__.*
 .cursor/
 .git/
 
-# 生成物：rxdb 平台故事镜像索引由 scripts/requirements/sync-rxdb-platform-stories.mjs 逐字节写出
-requirements/external/rxdb-platform-stories.json
+# 生成物：平台故事镜像索引由 scripts/requirements/sync-rx-platform-stories.mjs 逐字节写出
+requirements/external/rx-platform-stories.json

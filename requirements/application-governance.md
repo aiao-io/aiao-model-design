@@ -2,7 +2,7 @@
 
 本文规定仓库中被定义为“应用级别”的产品、demo 和多应用产品组如何管理需求、代码、Nx 项目和私有包。它适用于所有应用，不属于任何单一产品。
 
-根 `requirements/`（指 [aiao-io/rxdb](https://github.com/aiao-io/rxdb) 仓库根的需求目录，本仓库不含）维护平台与可复用领域能力；应用级需求维护具体产品的用户可见行为、应用接线、部署、账号、本机能力和端到端验收。底层能力完成，不代表应用已经接线或验收完成。
+根 `requirements/`（指 [aiao-io/aiao](https://github.com/aiao-io/aiao) 仓库根的需求目录，本仓库不含）维护平台与可复用领域能力；应用级需求维护具体产品的用户可见行为、应用接线、部署、账号、本机能力和端到端验收。底层能力完成，不代表应用已经接线或验收完成。
 
 ## 应用级别的判定
 
@@ -41,7 +41,7 @@ apps/<app>/
     └── code-scanning/
 ```
 
-多个 Nx 应用共同组成一个产品时，使用产品根目录统一管理产品需求。产品目录位于仓库根，与 `apps/`、`packages/`、`requirements/` 同级，例如 `rxdb-admin-template/`；成员应用放在产品自己的 `apps/` 下：
+多个 Nx 应用共同组成一个产品时，使用产品根目录统一管理产品需求。产品目录位于仓库根，与 `apps/`、`packages/`、`requirements/` 同级，例如 `rx-admin-template/`；成员应用放在产品自己的 `apps/` 下：
 
 ```text
 <product>/
@@ -61,20 +61,20 @@ apps/<app>/
 
 ## 根需求与应用需求的关系
 
-| 内容                                        | 归属                        | 编号示例             |
-| ------------------------------------------- | --------------------------- | -------------------- |
-| RxDB 核心行为、适配器、插件、跨框架公共能力 | 根 `requirements/`          | `US-203`             |
-| 某个应用如何接入平台能力                    | 应用/产品 `requirements/`   | `MEDIA-US-203`       |
-| 应用界面、账号、部署、本机数据和端到端行为  | 应用/产品 `requirements/`   | `MEDIA-US-201`       |
-| 可发布 npm 包的公开 API、版本和兼容性       | 根需求与包自身门禁          | `US-601` 等          |
-| 应用私有模块或包的内部结构                  | 应用/产品目录与 `AGENTS.md` | `@aiao-media/domain` |
+| 内容                                          | 归属                        | 编号示例             |
+| --------------------------------------------- | --------------------------- | -------------------- |
+| AiaoRx 核心行为、适配器、插件、跨框架公共能力 | 根 `requirements/`          | `US-203`             |
+| 某个应用如何接入平台能力                      | 应用/产品 `requirements/`   | `MEDIA-US-203`       |
+| 应用界面、账号、部署、本机数据和端到端行为    | 应用/产品 `requirements/`   | `MEDIA-US-201`       |
+| 可发布 npm 包的公开 API、版本和兼容性         | 根需求与包自身门禁          | `US-601` 等          |
+| 应用私有模块或包的内部结构                    | 应用/产品目录与 `AGENTS.md` | `@aiao-media/domain` |
 
 应用故事引用根能力时，在 frontmatter 的 `capabilities` 中使用带作用域的引用，例如：
 
 ```yaml
 capabilities:
-  - rxdb:US-203
-  - rxdb:US-218
+  - rx:US-203
+  - rx:US-218
 ```
 
 应用故事自己的 `dependsOn` 只表示应用内部前置，不复制根 story 的正文、状态或验收表。
@@ -103,7 +103,7 @@ epic:  <APP>-EPIC-XXX
 
 1. **定义边界**：写清用户、产品目标、运行时、数据来源、部署对象和明确不做的内容。
 2. **选择归属**：判断是独立应用需求，还是已有产品组内的子应用。
-3. **初始化目录**：复制 rxdb 仓库 [`requirements/app-template/`](https://github.com/aiao-io/rxdb/tree/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/app-template) 的模板和增量约定，确定短前缀和领域编号段。
+3. **初始化目录**：复制平台仓库 [`requirements/app-template/`](https://github.com/aiao-io/aiao/tree/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/app-template) 的模板和增量约定，确定短前缀和领域编号段。
 4. **建立能力引用**：列出依赖的根平台 story，不复制根需求。
 5. **先写验收**：为用户可见行为、权限边界、迁移、部署和真实环境验证写 AC。
 6. **再做计划**：按依赖拆交付阶段，区分当前承诺、候选阶段和不在本轮关闭范围的内容。
@@ -161,7 +161,7 @@ type:e2e
 @aiao-media/api-contracts
 ```
 
-`@aiao/*` 保留给 RxDB 平台公共包。应用私有包默认 `private: true`，不进入公开 API baseline 和发布流程；需要仓外消费时必须单独评审发布范围、版本和兼容性。
+`@aiao/*` 保留给 AiaoRx 平台公共包。应用私有包默认 `private: true`，不进入公开 API baseline 和发布流程；需要仓外消费时必须单独评审发布范围、版本和兼容性。
 
 不要为了“复用”提前抽包。跨应用依赖、独立构建、独立测试或独立发布至少有一个真实理由时，才创建产品私有包；单个应用内部的页面、状态和 API facade 留在应用目录。
 
@@ -173,7 +173,7 @@ type:e2e
 - 私有包变更必须检查所有受影响应用；
 - 应用需求不能只完成底层包而把应用接线留作口头承诺；
 - 共享能力和应用功能不能拆成两个相互缺少验收证据的 PR；
-- 候选领域需求仍遵守 rxdb 仓库 [`requirements/domain-research/`](https://github.com/aiao-io/rxdb/tree/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/domain-research) 的立项和范围评审规则。
+- 候选领域需求仍遵守平台仓库 [`requirements/domain-research/`](https://github.com/aiao-io/aiao/tree/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/domain-research) 的立项和范围评审规则。
 
 应用级需求不能绕过根需求的质量门禁，也不能因为是私有应用就跳过测试、类型检查、构建或真实环境验证。
 
@@ -193,10 +193,10 @@ type:e2e
 
 ## 现有模板与示例
 
-应用初始化模板位于 rxdb 仓库的 [`requirements/app-template/`](https://github.com/aiao-io/rxdb/tree/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/app-template)。它提供应用级目录、增量约定和模板文件，不重复根规则。
+应用初始化模板位于平台仓库 aiao-io/aiao 的 [`requirements/app-template/`](https://github.com/aiao-io/aiao/tree/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/app-template)。它提供应用级目录、增量约定和模板文件，不重复根规则。
 
 具体产品的应用需求应位于对应产品根目录的 `requirements/`，由产品自己的需求前缀管理。
 
-[RxDB Admin Template](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/rxdb-admin-template/README.md) 是多应用产品的落地示例：三端共用 `ADMIN-*` 需求和产品根门禁，应用测试依赖同一产品任务，并对需求副本和 affected 范围进行校验。需求统一验收记录见 [产品迁移验证](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/rxdb-admin-template/requirements/plans/product-requirements-verification.md)。
+[AiaoRx Admin Template](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/rx-admin-template/README.md) 是多应用产品的落地示例：三端共用 `ADMIN-*` 需求和产品根门禁，应用测试依赖同一产品任务，并对需求副本和 affected 范围进行校验。需求统一验收记录见 [产品迁移验证](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/rx-admin-template/requirements/plans/product-requirements-verification.md)。
 
 当前 Aiao Media 的应用需求位于 [aiao-io/aiao-media](https://github.com/aiao-io/aiao-media) 仓库的 `requirements/`，是本办法的一个应用级实践示例；它的业务状态和验收仍由 `MEDIA-US-*` story 管理。

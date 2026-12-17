@@ -13,7 +13,7 @@
 - 智能体的产出只写进 AI 分支，由用户审阅后合并。
 - AI 面板按发生顺序展示思考、正文与工具操作；思考在生成时展开，完成后可折叠查看。智能体保持短时热机，模型调用写入 run trace，便于定位慢轮次。
 
-浏览器本地 RxDB 仍是模型真相源，见 [D-03](decisions.md#d-03本地模型是真相源)。目前没有登录，Worker 的 API 对所有访问者开放、暂不限制，见 [D-12](decisions.md#d-12去掉登录api-暂不限制)。
+浏览器本地 AiaoRx 仍是模型真相源，见 [D-03](decisions.md#d-03本地模型是真相源)。目前没有登录，Worker 的 API 对所有访问者开放、暂不限制，见 [D-12](decisions.md#d-12去掉登录api-暂不限制)。
 
 本目录是产品根（即本仓库根）的产品级需求唯一真相源，覆盖三个 Nx 应用（`apps/web`、`apps/api`、`apps/agent`）、浏览器 E2E 项目 `apps/web-e2e` 与私有包 `packages/model-ops`，见 [D-09](decisions.md#d-09产品根目录与按运行时拆分) 与 [MODEL-US-003](stories/platform/MODEL-US-003-product-root.md)。范围依据见 [decisions](decisions.md)，调研结论见 [rendi 与 Trigger.dev 调研](plans/agent-harness-research.md)。
 
@@ -37,7 +37,7 @@
 
 ## 平台与应用
 
-rxdb 仓库根的 [requirements](https://github.com/aiao-io/rxdb/blob/bc30421ef23bed54ea596377141a8b91e7f42eb6/requirements/README.md) 管可复用的平台能力，本目录管模型设计器的产品需求与集成，管理规则沿用 [app-template](https://github.com/aiao-io/rxdb/blob/bc30421ef23bed54ea596377141a8b91e7f42eb6/requirements/app-template/README.md)。故事用 `capabilities: [rxdb:US-301]` 引用平台能力，应用内的前置写 `dependsOn`，不复制平台故事，也不继承平台故事的完成状态。
+平台仓库 aiao-io/aiao 根的 [requirements](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/README.md) 管可复用的平台能力，本目录管模型设计器的产品需求与集成，管理规则沿用 [app-template](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/app-template/README.md)。故事用 `capabilities: [rx:US-301]` 引用平台能力，应用内的前置写 `dependsOn`，不复制平台故事，也不继承平台故事的完成状态。
 
 产品结构、启动与部署命令见[产品 README](../README.md)，目录边界与依赖方向见 [AGENTS.md](../AGENTS.md)。结构门禁只证明文档一致，不能代替浏览器操作、真实 Trigger.dev 实例或真实模型的验收。
 
@@ -50,5 +50,5 @@ rxdb 仓库根的 [requirements](https://github.com/aiao-io/rxdb/blob/bc30421ef2
 | 快照     | 浏览器每轮随消息发送的当前模型（实体、属性、关系、索引），智能体据此建立草稿       |
 | 草稿     | 智能体在服务端对快照做工具修改后的模型，只活在当前轮                               |
 | 操作日志 | 工具输出里的 `ops`，浏览器按 `toolCallId` 幂等写入 AI 分支                         |
-| AI 分支  | 智能体写入的 RxDB 分支（平台版本控制能力），由用户合并或丢弃                       |
+| AI 分支  | 智能体写入的 AiaoRx 分支（平台版本控制能力），由用户合并或丢弃                     |
 | 回读     | 上一轮结束后用户手动做的修改，在下一轮注入给智能体                                 |
