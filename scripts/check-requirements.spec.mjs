@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { checkRequirements, PLATFORM_INDEX, RXDB_COMMITS } from './check-requirements.mjs';
+import { checkRequirements, PLATFORM_COMMITS, PLATFORM_INDEX } from './check-requirements.mjs';
 
 const STORY = 'stories/agent/MODEL-US-101-tools.md';
 const EPIC = 'epics/MODEL-EPIC-001.md';
@@ -34,7 +34,7 @@ created: 2026-11-11
 updated: 2026-11-11
 tags: [agent]
 dependsOn: []
-capabilities: [rxdb:US-301]
+capabilities: [rx:US-301]
 ---
 
 # 用户故事：建模工具
@@ -96,17 +96,17 @@ owner: jimmy
   );
   await put('reviews/review.template.md', "---\nid: RV-<uuid>\ntitle: '<问题一句话>'\nstatus: Open\n---\n");
   await put('code-scanning/code-scanning.template.md', '---\nid: CS-XXX\nstatus: Open\n---\n');
-  // 平台故事留在 aiao-io/rxdb；本仓库只镜像一份 ID 索引（见 requirements/external/README.md）
-  const platformIndex = path.join(root, 'rxdb-platform-stories.json');
+  // 平台故事在 aiao-io/aiao；本仓库只镜像一份 ID 索引（见 requirements/external/README.md）
+  const platformIndex = path.join(root, 'rx-platform-stories.json');
   const story301 = 'requirements/stories/collaboration/US-301-version-control.md';
   await writeFile(
     platformIndex,
-    JSON.stringify([{ id: 'US-301', title: '版本控制', path: story301, url: `${RXDB_BLOB}/${story301}` }])
+    JSON.stringify([{ id: 'US-301', title: '版本控制', path: story301, url: `${AIAO_BLOB}/${story301}` }])
   );
   return { appRoot, platformIndex, put, edit };
 }
 
-const RXDB_BLOB = 'https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35';
+const AIAO_BLOB = `https://github.com/aiao-io/aiao/blob/${PLATFORM_COMMITS.aiao[0]}`;
 
 test('当前应用需求目录通过结构门禁', async () => {
   assert.deepEqual((await checkRequirements()).errors, []);
@@ -133,14 +133,23 @@ test('其他应用前缀的史诗被拒绝', async t => {
 
 test('capabilities 引用镜像索引里没有的平台故事被拒绝', async t => {
   const options = await fixture(t);
-  await options.edit(STORY, text => text.replace('capabilities: [rxdb:US-301]', 'capabilities: [rxdb:US-999]'));
+  await options.edit(STORY, text => text.replace('capabilities: [rx:US-301]', 'capabilities: [rx:US-999]'));
   assert.match(
     (await checkRequirements(options)).errors.join('\n'),
-    /capabilities rxdb:US-999 必须引用存在的 rxdb:US-XXX 平台故事/
+    /capabilities rx:US-999 必须引用存在的 rx:US-XXX 平台故事/
   );
 });
 
-test('平台故事镜像索引的每一条都指向 rxdb 固定提交里的故事文件', async () => {
+test('capabilities 的旧前缀 rxdb: 被拒绝：平台故事改用 rx: 引用', async t => {
+  const options = await fixture(t);
+  await options.edit(STORY, text => text.replace('capabilities: [rx:US-301]', 'capabilities: [rxdb:US-301]'));
+  assert.match(
+    (await checkRequirements(options)).errors.join('\n'),
+    /capabilities rxdb:US-301 必须引用存在的 rx:US-XXX 平台故事/
+  );
+});
+
+test('平台故事镜像索引的每一条都指向 aiao-io/aiao 固定提交里的故事文件', async () => {
   const entries = JSON.parse(await readFile(PLATFORM_INDEX, 'utf8'));
   assert.ok(entries.length > 0);
   assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
@@ -148,7 +157,7 @@ test('平台故事镜像索引的每一条都指向 rxdb 固定提交里的故�
     assert.match(entry.id, /^US-\d+$/);
     assert.ok(entry.title, `${entry.id} 缺少标题`);
     assert.match(entry.path, new RegExp(`^requirements/stories/(?:[\\w-]+/)*${entry.id}-[^/]+\\.md$`));
-    assert.equal(entry.url, `${RXDB_BLOB}/${entry.path}`);
+    assert.equal(entry.url, `${AIAO_BLOB}/${entry.path}`);
   }
 });
 
@@ -223,7 +232,7 @@ test('真实的四份模板复制到规定位置后，真实链接仍然有效',
 });
 
 const RXDB = 'https://github.com/aiao-io/rxdb';
-const [REGISTERED] = RXDB_COMMITS;
+const [REGISTERED] = PLATFORM_COMMITS.rxdb;
 
 /**
  * 往 fixture 的某个文档末尾追加几行（README 原有 3 行，追加内容从第 5 行起），返回该文档的 rxdb 报错，
@@ -530,4 +539,34 @@ test('只有模板允许把 ref 写成占位符（<…> 或 XXX）', async t => 
   await options.edit('stories/story.template.md', text => `${text}\n${placeholderLines.join('\n')}\n`);
   assert.deepEqual(await rxdbErrors(options, 'stories/story.template.md'), []);
   assert.deepEqual(await rxdbFindings(t, placeholderLines), ['5 unpinned', '6 unpinned']);
+});
+
+const AIAO = 'https://github.com/aiao-io/aiao';
+const [AIAO_REGISTERED] = PLATFORM_COMMITS.aiao;
+
+test('aiao-io/aiao 的文件引用同样要钉登记的提交，且只认登记在 aiao 名下的提交', async t => {
+  assert.match(AIAO_REGISTERED, /^[0-9a-f]{40}$/);
+  const link = ref => `[aiao](${AIAO}/blob/${ref}/requirements/README.md)`;
+  assert.deepEqual(await rxdbFindings(t, [link(AIAO_REGISTERED), `${AIAO}/pull/1`, AIAO]), []);
+  assert.deepEqual(await rxdbFindings(t, [link('main'), link(REGISTERED), `[x](${AIAO}/tree/v0.0.30)`]), [
+    '5 unpinned',
+    '6 unpinned',
+    '7 unpinned'
+  ]);
+  assert.deepEqual(await rxdbFindings(t, [`[x](${RXDB}/blob/${AIAO_REGISTERED}/a.md)`]), ['5 unpinned']);
+});
+
+test('aiao-io/aiao 的点段与未识别页面照样报错；同名前缀的其他仓库不扫', async t => {
+  assert.deepEqual(await rxdbFindings(t, [`[x](${AIAO}/blob/${AIAO_REGISTERED}/../main/a.md)`, `[y](${AIAO}/wiki)`]), [
+    '5 dot',
+    '6 unknown'
+  ]);
+  assert.deepEqual(
+    await rxdbFindings(t, [
+      `${AIAO}-desktop/blob/main/x.md`,
+      `${AIAO}.git`,
+      'https://github.com/aiao-io/aiao-model-design/blob/main/x.md'
+    ]),
+    []
+  );
 });

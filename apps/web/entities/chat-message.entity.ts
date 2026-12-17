@@ -1,9 +1,9 @@
-import { Entity, EntityBase, OnDeleteAction, PropertyType, RelationKind } from '@aiao/rxdb';
+import { Entity, EntityBase, OnDeleteAction, PropertyType, RelationKind } from '@aiao/rx';
 
 /**
  * AI 对话消息实体
  *
- * RxDB 实体类，代表一条 AI 对话消息。
+ * AiaoRx 实体类，代表一条 AI 对话消息。
  * 每条消息属于一个 ChatSession，role 区分用户/AI 消息。
  */
 @Entity({

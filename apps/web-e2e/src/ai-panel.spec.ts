@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  * AI 对话面板（MODEL-US-105），以及思考过程的显示（MODEL-US-106）。
  *
  * 跑在 `build-agent-fixture` 构建上：网关与会话传输换成了脚本化智能体（`src/e2e-fixture/`），
- * 按消息里的关键词回放预先写好的回复，工具产出照常写进本地 RxDB 的 AI 分支。
+ * 按消息里的关键词回放预先写好的回复，工具产出照常写进本地 AiaoRx 的 AI 分支。
  */
 
 /** 一轮回复（含多次工具调用）走完所需的等待上限 */

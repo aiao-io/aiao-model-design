@@ -1,5 +1,5 @@
-import { type UUID } from '@aiao/rxdb';
-import { useFindAll } from '@aiao/rxdb-angular';
+import { type UUID } from '@aiao/rx';
+import { useFindAll } from '@aiao/rx-angular';
 import { Injectable, type Signal, computed } from '@angular/core';
 import type { ChatMessageItem } from '../components/ai/ai-chat.types';
 import type { ChatSessionItem } from '../components/ai/ai-session-list.component';
@@ -8,7 +8,7 @@ import { ChatMessage, ChatSession } from '../models/index.js';
 /**
  * AI 对话会话管理服务
  *
- * 基于 RxDB 持久化 ChatSession 与 ChatMessage，
+ * 基于 AiaoRx 持久化 ChatSession 与 ChatMessage，
  * 通过 useFindAll 提供响应式列表，支持完整的 CRUD 操作。
  */
 @Injectable()
@@ -82,7 +82,7 @@ export class AiChatSessionService {
   }
 
   /**
-   * 删除会话（关联消息由 RxDB 级联删除）
+   * 删除会话（关联消息由 AiaoRx 级联删除）
    */
   async deleteSession(id: string): Promise<void> {
     const session = this.#allSessions().find(s => s.id === id);

@@ -1,6 +1,6 @@
 # aiao-model-design 产品约定
 
-遵循 [aiao-io/rxdb 仓库根的 AGENTS.md](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/AGENTS.md) 的角色、代码哲学与铁律；本文件只补充本产品的目录边界与依赖规则。治理依据是[应用级需求与项目治理办法](requirements/application-governance.md)。
+遵循 [aiao-io/aiao 仓库根的 AGENTS.md](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/AGENTS.md) 的角色、代码哲学与铁律；本文件只补充本产品的目录边界与依赖规则。治理依据是[应用级需求与项目治理办法](requirements/application-governance.md)。
 
 ## 产品组成
 
@@ -22,7 +22,7 @@ apps/web ───────┐
                 ├──> packages/model-ops（@aiao-model-design/model-ops）
 apps/agent ─────┘
 apps/web-e2e ───> apps/web 构建产物
-apps/* ──────> rxdb 平台公共包（@aiao/*）
+apps/* ──────> aiao 平台公共包（@aiao/*，源码在 aiao-io/aiao）
 ```
 
 - 应用之间不互相 import 源码。web 与 agent 共用的类型、操作与校验放进 `packages/model-ops`；api 部署时只读取 web 的构建产物（wrangler 的 `assets.directory`），不 import web 的代码。
@@ -35,7 +35,7 @@ apps/* ──────> rxdb 平台公共包（@aiao/*）
 
 - 故事编号 `MODEL-US-XXX`、史诗 `MODEL-EPIC-XXX`，约定见 [requirements/CONVENTIONS.md](requirements/CONVENTIONS.md)。
 - 跨应用的会话、数据契约与部署写在产品级故事里；只属于一个子应用的行为在故事的范围或实现文件里标明归属。目前没有登录与访问控制，见 [D-12](requirements/decisions.md#d-12去掉登录api-暂不限制)。
-- 平台能力用 `capabilities: [rxdb:US-XXX]` 引用，不复制 rxdb 根故事。
+- 平台能力用 `capabilities: [rx:US-XXX]` 引用，不复制平台根故事。
 
 ## 常用命令
 

@@ -1,5 +1,5 @@
-import type { BooleanRules, CountOptions, DateRules, ENTITY_STATIC_TYPES, EntityBase, EntityType, FindAllOptions, FindByCursorOptions, FindOneOptions, FindOneOrFailOptions, FindOptions, IEntity, NumberRules, RelationBooleanRules, RelationDateRules, RelationEntitiesObservable, RelationEntityObservable, RelationExistsRules, RelationNumberRules, RelationStringArrayRules, RelationStringRules, RelationUUIDRules, RuleGroupBase, StringArrayRules, StringRules, UUID, UUIDRules } from '@aiao/rxdb';
-import type { FindTreeOptions, ITreeEntity, TreeAdjacencyListEntityBase } from '@aiao/rxdb-plugin-tree';
+import type { BooleanRules, CountOptions, DateRules, ENTITY_STATIC_TYPES, EntityBase, EntityType, FindAllOptions, FindByCursorOptions, FindOneOptions, FindOneOrFailOptions, FindOptions, IEntity, NumberRules, RelationBooleanRules, RelationDateRules, RelationEntitiesObservable, RelationEntityObservable, RelationExistsRules, RelationNumberRules, RelationStringArrayRules, RelationStringRules, RelationUUIDRules, RuleGroupBase, StringArrayRules, StringRules, UUID, UUIDRules } from '@aiao/rx';
+import type { FindTreeOptions, ITreeEntity, TreeAdjacencyListEntityBase } from '@aiao/rx-plugin-tree';
 import type { Observable } from 'rxjs';
 
 /**
@@ -2077,13 +2077,13 @@ AgentBranchRule>;
 declare type AgentBranchOrderByField = "id" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy" | "branchId" | "parentBranchId" | "modelDesignId" | "forkBase";
 
 /**
- * rxdb
+ * rx
  */
-declare module "@aiao/rxdb" {
+declare module "@aiao/rx" {
   /**
-   * RxDB
+   * AiaoRx
    */
-  interface RxDB {
+  interface AiaoRx {
     /**
      * 模型设计
      */

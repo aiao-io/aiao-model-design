@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         感谢反馈。复现步骤和环境信息能帮我们更快定位。提交前请先搜索[已有 issue](https://github.com/aiao-io/aiao-model-design/issues)。
-        `@aiao/*` 包本身的问题请提到 [aiao-io/rxdb](https://github.com/aiao-io/rxdb/issues)。
+        `@aiao/*` 包本身的问题请提到 [aiao-io/aiao](https://github.com/aiao-io/aiao/issues)。
 
   - type: dropdown
     id: area

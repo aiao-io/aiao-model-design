@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { normalizeLine } from './rxdb-links.mjs';
+import { normalizeLine } from './platform-links.mjs';
 
 test('逐行预处理：解码命名与数字实体、反斜杠换成斜杠、只解码不保留字符的 %XX、删掉制表符、换行与回车', () => {
   assert.equal(normalizeLine('&#104;ttps:&#x2F;&#47;a&sol;b&amp;c').text, 'https://a/b&c');

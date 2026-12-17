@@ -8,7 +8,7 @@ created: 2026-11-11
 updated: 2026-12-15
 tags: [agent, designer, angular, branch]
 dependsOn: [MODEL-US-002, MODEL-US-101]
-capabilities: [rxdb:US-301]
+capabilities: [rx:US-301]
 ---
 
 # 用户故事：设计器接入持久会话
@@ -77,4 +77,4 @@ capabilities: [rxdb:US-301]
 
 - [D-03](../../decisions.md#d-03本地模型是真相源)
 - [D-08](../../decisions.md#d-08ai-分支的-fork-记录持久化)
-- 平台能力：[US-301 版本控制](https://github.com/aiao-io/rxdb/blob/3e75ddd35af44a056dc4794555642fde17c15e35/requirements/stories/collaboration/US-301-version-control.md)
+- 平台能力：[US-301 版本控制](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/stories/collaboration/US-301-version-control.md)

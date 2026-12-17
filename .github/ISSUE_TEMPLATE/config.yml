@@ -7,5 +7,5 @@ contact_links:
     url: https://github.com/aiao-io/aiao-model-design#readme
     about: 产品结构、本地开发栈、部署与验证命令。
   - name: 🧩 AiaoRX 平台问题 / Platform issues
-    url: https://github.com/aiao-io/rxdb/issues
-    about: '@aiao/* 包（RxDB 引擎、适配器、rxdb-model-angular 等）的问题请提到 aiao-io/rxdb。'
+    url: https://github.com/aiao-io/aiao/issues
+    about: '@aiao/* 包（AiaoRx 引擎、适配器、rx-model-angular 等）的问题请提到 aiao-io/aiao。'

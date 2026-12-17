@@ -1,9 +1,9 @@
-import { Entity, EntityBase, OnDeleteAction, PropertyType, RelationKind } from '@aiao/rxdb';
+import { Entity, EntityBase, OnDeleteAction, PropertyType, RelationKind } from '@aiao/rx';
 
 /**
  * 设计关系实体
  *
- * RxDB 实体类，代表实体（表）之间的关联定义。
+ * AiaoRx 实体类，代表实体（表）之间的关联定义。
  * 支持一对一、一对多、多对多等多种关系类型。
  */
 @Entity({
