@@ -1,5 +1,5 @@
-import { RxDB, type UUID } from '@aiao/rxdb';
-import { useFindAll } from '@aiao/rxdb-angular';
+import { AiaoRx, type UUID } from '@aiao/rx';
+import { useFindAll } from '@aiao/rx-angular';
 import { computed, inject, Injectable, type Signal } from '@angular/core';
 import { DesignIndex } from '../models/index.js';
 import { compareSortOrder, nextSortOrder, optimisticUpdate } from './entity-utils';
@@ -12,7 +12,7 @@ import { firstQueryError } from './lazy-query';
  */
 @Injectable()
 export class DesignIndexService {
-  readonly #rxdb = inject(RxDB);
+  readonly #rx = inject(AiaoRx);
   readonly #indexesQuery = useFindAll(DesignIndex, {
     where: {
       combinator: 'and',
@@ -84,7 +84,7 @@ export class DesignIndexService {
     if (!toUpdate.size) return;
     const updateMap = new Map([[DesignIndex, toUpdate]]);
     try {
-      await this.#rxdb.entityManager.mutations({ create: new Map(), update: updateMap, remove: new Map() });
+      await this.#rx.entityManager.mutations({ create: new Map(), update: updateMap, remove: new Map() });
     } catch (e) {
       for (const [idx, prev] of prevMap) Object.assign(idx, prev);
       throw e;

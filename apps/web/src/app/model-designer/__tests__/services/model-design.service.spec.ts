@@ -1,4 +1,4 @@
-vi.mock('@aiao/rxdb-plugin-tree', () => vi.importMock('@aiao/rxdb'));
+vi.mock('@aiao/rx-plugin-tree', () => vi.importMock('@aiao/rx'));
 
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,9 +11,9 @@ const mockState = vi.hoisted(() => ({
   indexes: [] as Array<Record<string, unknown>>
 }));
 
-vi.mock('@aiao/rxdb', () => ({
+vi.mock('@aiao/rx', () => ({
   __decorateClass: (_d: unknown[], target: unknown) => target,
-  RxDB: class {},
+  AiaoRx: class {},
   Entity: () => (target: unknown) => target,
   EntityBase: class {
     [key: string]: unknown;
@@ -52,7 +52,7 @@ vi.mock('@aiao/rxdb', () => ({
   TREE_ADJACENCY_LIST_ENTITY_BASE_OPTIONS: { properties: [], computedProperties: [], relations: [] }
 }));
 
-vi.mock('@aiao/rxdb-angular', () => ({
+vi.mock('@aiao/rx-angular', () => ({
   useFindAll: (EntityClass: { name: string }) => {
     const stateKey = (
       {
@@ -70,7 +70,7 @@ vi.mock('@aiao/rxdb-angular', () => ({
   }
 }));
 
-import { RxDB } from '@aiao/rxdb';
+import { AiaoRx } from '@aiao/rx';
 import { DesignEntity, DesignIndex, DesignProperty, DesignRelation } from '../../models/index.js';
 import { ModelDesignService } from '../../services/model-design.service';
 
@@ -93,7 +93,7 @@ describe('ModelDesignService', () => {
       providers: [
         ModelDesignService,
         {
-          provide: RxDB,
+          provide: AiaoRx,
           useValue: { entityManager: { createEntityRef: mockCreateEntityRef, mutations: mockMutations } }
         }
       ]
@@ -293,7 +293,7 @@ describe('ModelDesignService providedIn root singleton (AC6: /model-designer 与
     TestBed.configureTestingModule({
       providers: [
         {
-          provide: RxDB,
+          provide: AiaoRx,
           useValue: { entityManager: { createEntityRef: vi.fn(), mutations: vi.fn().mockResolvedValue([]) } }
         }
       ]

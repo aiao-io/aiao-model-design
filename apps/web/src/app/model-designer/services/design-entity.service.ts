@@ -1,5 +1,5 @@
-import { RxDB } from '@aiao/rxdb';
-import { useFindAll } from '@aiao/rxdb-angular';
+import { AiaoRx } from '@aiao/rx';
+import { useFindAll } from '@aiao/rx-angular';
 import { computed, inject, Injectable, Injector, signal } from '@angular/core';
 import { generateUniqueName } from '../constants';
 import { DesignEntity, DesignRelation } from '../models/index.js';
@@ -51,7 +51,7 @@ export function resolveInitialNodePosition(index: number): { nodeX: number; node
  */
 @Injectable()
 export class DesignEntityService {
-  readonly #rxdb = inject(RxDB);
+  readonly #rx = inject(AiaoRx);
   readonly #modelDesignService = inject(ModelDesignService);
   readonly #validator = inject(ModelValidatorService);
   readonly #injector = inject(Injector);
@@ -176,7 +176,7 @@ export class DesignEntityService {
 
     const updateMap = new Map([[DesignEntity, toUpdate]]);
     try {
-      await this.#rxdb.entityManager.mutations({
+      await this.#rx.entityManager.mutations({
         create: new Map(),
         update: updateMap,
         remove: new Map()
@@ -226,7 +226,7 @@ export class DesignEntityService {
     }
     removeMap.set(DesignEntity, new Set(toRemoveEntities));
 
-    await this.#rxdb.entityManager.mutations({
+    await this.#rx.entityManager.mutations({
       create: new Map(),
       update: new Map(),
       remove: removeMap

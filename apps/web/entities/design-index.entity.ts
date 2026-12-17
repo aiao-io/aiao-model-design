@@ -1,9 +1,9 @@
-import { Entity, EntityBase, OnDeleteAction, PropertyType, RelationKind } from '@aiao/rxdb';
+import { Entity, EntityBase, OnDeleteAction, PropertyType, RelationKind } from '@aiao/rx';
 
 /**
  * 设计索引实体
  *
- * RxDB 实体类，代表实体（表）上的复合索引定义。
+ * AiaoRx 实体类，代表实体（表）上的复合索引定义。
  * 用于定义数据库表的索引以提升查询性能。
  */
 @Entity({

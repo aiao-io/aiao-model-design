@@ -18,8 +18,8 @@ export default defineConfig(({ mode }) => ({
     server: {
       deps: {
         // @visactor/vtable-editors 的 ESM 入口（es/index.js）用无扩展名相对导入，Node 原生加载必挂；
-        // 它由 npm 版 @aiao/rxdb-model 引入，所以从 @aiao/rxdb-model(-angular) 起整条链都交给 Vite 转换。
-        inline: [/@antv\/x6/, /@aiao\/rxdb-model/, /@visactor\/vtable-editors/]
+        // 它由 npm 版 @aiao/rx-model 引入，所以从 @aiao/rx-model(-angular) 起整条链都交给 Vite 转换。
+        inline: [/@antv\/x6/, /@aiao\/rx-model/, /@visactor\/vtable-editors/]
       }
     },
     watch: false,
@@ -54,7 +54,7 @@ export default defineConfig(({ mode }) => ({
       {
         extends: true,
         test: {
-          name: 'rxdb-model-designer',
+          name: 'rx-model-designer',
           environment: 'happy-dom',
           include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
           exclude: [...configDefaults.exclude, ...INTEGRATION_TESTS],
@@ -64,7 +64,7 @@ export default defineConfig(({ mode }) => ({
       {
         extends: true,
         test: {
-          name: 'rxdb-model-designer-integration',
+          name: 'rx-model-designer-integration',
           environment: 'node',
           include: INTEGRATION_TESTS
         }

@@ -210,7 +210,7 @@
       },
       "options": {
         "commands": [
-          "pnpm exec rxdb-client-generator apps/web/rxdb-models.config.ts",
+          "pnpm exec rx-client-generator apps/web/rx-models.config.ts",
           "pnpm exec prettier --write --log-level warn apps/web/src/app/model-designer/models"
         ],
         "parallel": false

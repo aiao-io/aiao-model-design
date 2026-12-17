@@ -1,13 +1,13 @@
-vi.mock('@aiao/rxdb-plugin-tree', () => vi.importMock('@aiao/rxdb'));
+vi.mock('@aiao/rx-plugin-tree', () => vi.importMock('@aiao/rx'));
 
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@aiao/rxdb', () => ({
+vi.mock('@aiao/rx', () => ({
   __decorateClass: (_d: unknown[], target: unknown) => target,
-  RxDB: class {},
+  AiaoRx: class {},
   Entity: () => (target: unknown) => target,
   TreeEntity: () => (target: unknown) => target,
   EntityBase: class {
@@ -43,11 +43,11 @@ vi.mock('@aiao/rxdb', () => ({
   TREE_ADJACENCY_LIST_ENTITY_BASE_OPTIONS: { properties: [], computedProperties: [], relations: [] }
 }));
 
-vi.mock('@aiao/rxdb-angular', () => ({
+vi.mock('@aiao/rx-angular', () => ({
   useFindAll: () => ({ value: () => [] })
 }));
 
-import { RxDB } from '@aiao/rxdb';
+import { AiaoRx } from '@aiao/rx';
 import { DEFAULT_TRANSLATIONS } from '../../i18n';
 import { AiOperationGuardService } from '../../services/ai-operation-guard.service';
 import { CLIENT_PACKAGE_ADAPTER } from '../../services/client-package-adapter';
@@ -251,7 +251,7 @@ describe('DesignerStateService — 删除二次确认 / 关系 / 类型变更', 
           }
         },
         {
-          provide: RxDB,
+          provide: AiaoRx,
           useValue: {
             versionManager: {
               history: () => ({ undoCount$: of(0), redoCount$: of(0), undo: historyUndoSpy, redo: historyRedoSpy })
@@ -839,7 +839,7 @@ describe('DesignerStateService — 空目标、可选数据和计算状态', () 
           }
         },
         {
-          provide: RxDB,
+          provide: AiaoRx,
           useValue: {
             versionManager: {
               history: () => ({ undoCount$: of(0), redoCount$: of(0), undo: vi.fn(), redo: vi.fn() })
