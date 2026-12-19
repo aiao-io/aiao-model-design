@@ -85,6 +85,49 @@ test.describe('AI 对话面板', () => {
     await expect(reply.getByText('博客模型建好了')).toBeVisible();
   });
 
+  test('AI 修改待处理时拦截切换与新建模型，处理后允许切换', async ({ page }) => {
+    const panel = await openPanel(page);
+    const close = panel.getByRole('button', { name: '关闭 AI 面板' });
+    const toggle = page.getByTestId('model-switcher-toggle');
+    const current = page.getByTestId('model-switcher-name');
+    const menu = page.getByTestId('model-switcher-menu');
+    const original = await current.innerText();
+    const create = async (name: string) => {
+      await toggle.click();
+      await menu.getByTestId('model-switcher-new-input').fill(name);
+      await menu.getByTestId('model-switcher-create').click();
+    };
+    const switchBack = async () => {
+      await toggle.click();
+      await menu.getByRole('button', { name: original, exact: true }).click();
+    };
+    await close.click();
+    await create('第二个模型');
+    await expect(current).toHaveText('第二个模型');
+    await page.getByTestId('toolbar-ai').click();
+    await send(panel, '设计一个博客');
+    const review = panel.getByRole('region', { name: 'AI 修改待合并' });
+    await expect(review.getByRole('button', { name: '合并' })).toBeEnabled(TURN);
+
+    for (const attempt of [switchBack, () => create('不能创建')]) {
+      await close.click();
+      await attempt();
+      await expect(page.getByTestId('designer-error')).toContainText('请先在 AI 面板里合并或丢弃');
+      await expect(current).toHaveText('第二个模型');
+      await expect(review).toBeVisible();
+      await page.getByTestId('designer-error-dismiss').click();
+    }
+
+    await review.getByRole('button', { name: '合并' }).click();
+    await expect(review).toBeHidden();
+    await close.click();
+    await switchBack();
+    await expect(current).toHaveText(original);
+    await expect(page.getByText('无实体，点击右上角添加')).toBeVisible();
+    await toggle.click();
+    await expect(menu.getByText('不能创建')).toHaveCount(0);
+  });
+
   test('提问待回答时直接输入回答，卡片标出答案，续轮内容排在卡片之后', async ({ page }) => {
     const panel = await openPanel(page);
     await send(panel, '设计订单');

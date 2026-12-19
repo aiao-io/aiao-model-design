@@ -112,6 +112,7 @@ class MemoryRepository {
       modelDesignId,
       messages: [],
       appliedToolCallIds: [],
+      failedWrites: [],
       baseline: null,
       cursor: null,
       lastUsedAt: new Date(2026, 10, this.#count)
@@ -627,7 +628,7 @@ describe('AgentConversationService', () => {
     expect(service.reviewOutcome()).toBeNull();
   });
 
-  it('写入失败时记录原因，不会反复重试', async () => {
+  it('写入失败时单独记下原因，重开后仍提示未写入，不会把过期操作补进新分支', async () => {
     failWrite = new Error('对象 e-order 不存在');
     const service = setup();
     await ready(service);
@@ -637,7 +638,29 @@ describe('AgentConversationService', () => {
     );
     await service.send('删');
     await vi.waitFor(() => expect(service.error()).toBe('对象 e-order 不存在'));
-    await vi.waitFor(() => expect(repository.rows.get('conversation-1')?.appliedToolCallIds).toEqual(['c1']));
+    await vi.waitFor(() => expect(repository.rows.get('conversation-1')?.baseline).toEqual(sampleShop()));
+    expect(repository.rows.get('conversation-1')?.appliedToolCallIds).toEqual([]);
+    const expected = [{ kind: 'tools', tools: [{ id: 'c1', state: 'not-written', summary: '对象 e-order 不存在' }] }];
+    expect(service.messages().at(-1)?.blocks).toMatchObject(expected);
+
+    await service.discard();
+    failWrite = null;
+    TestBed.resetTestingModule();
+    const reopened = setup();
+    await ready(reopened);
+    reopened.selectSession('conversation-1');
+    expect(reopened.messages().at(-1)?.blocks).toMatchObject(expected);
+    transports[1].responses.push(turn('a2', toolOutput('c1', 'remove_entities', { ok: true, ops: removeOrder })));
+    await reopened.send('检查画布');
+    await vi.waitFor(() => expect(repository.rows.get('conversation-1')?.messages).toHaveLength(4));
+    expect(writes).toEqual([]);
+    expect(reopened.currentBranchId()).toBeNull();
+    expect(transports[1].clientData[0]).toMatchObject({ model: sampleShop() });
+
+    transports[1].responses.push(turn('a3', toolOutput('c2', 'remove_entities', { ok: true, ops: removeOrder })));
+    await reopened.send('按当前画布重新删订单');
+    await vi.waitFor(() => expect(repository.rows.get('conversation-1')?.appliedToolCallIds).toEqual(['c2']));
+    expect(writes).toEqual([removeOrder]);
   });
 
   it('发送前读不出快照时显示原因，不发送也不抛出', async () => {

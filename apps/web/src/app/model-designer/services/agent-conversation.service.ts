@@ -71,6 +71,10 @@ interface OpenConversation {
   chat: Chat<UIMessage>;
 }
 
+function handledCalls(record: ConversationRecord): Set<string> {
+  return new Set([...record.appliedToolCallIds, ...record.failedWrites.map(failure => failure.toolCallId)]);
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -170,9 +174,11 @@ export class AgentConversationService {
 
   readonly messages = computed(() => {
     const active = this.#active();
-    if (active) return toChatItems(active.chat.messages, active.chat.status);
     const record = this.#record();
-    if (record) return toChatItems(record.messages, 'ready');
+    if (record) {
+      const failures = new Map(record.failedWrites.map(({ toolCallId, reason }) => [toolCallId, reason]));
+      return toChatItems(active?.chat.messages ?? record.messages, active?.chat.status ?? 'ready', failures);
+    }
     const id = this.activeSessionId();
     return id ? this.#legacy.messagesOf(id)() : [];
   });
@@ -388,7 +394,7 @@ export class AgentConversationService {
     });
     this.#opened.set(record.id, open);
     this.#active.set(open);
-    this.#enqueue(open, unappliedToolOutputs(record.messages, new Set(record.appliedToolCallIds)));
+    this.#enqueue(open, unappliedToolOutputs(record.messages, handledCalls(record)));
     if (record.cursor) void open.chat.resumeStream();
   }
 
@@ -419,16 +425,24 @@ export class AgentConversationService {
   }
 
   async #apply(open: OpenConversation, outputs: PendingToolOutput[]): Promise<void> {
-    const applied = new Set(open.record.appliedToolCallIds);
-    const fresh = outputs.filter(output => !applied.has(output.toolCallId));
-    if (!fresh.length) return;
-    const designId = open.record.modelDesignId;
-    for (const output of fresh) {
+    const { record } = open;
+    const handled = handledCalls(record);
+    const designId = record.modelDesignId;
+    const before = handled.size;
+    for (const { toolCallId, ops } of outputs) {
+      if (handled.has(toolCallId)) continue;
       await this.#ensureBranch(designId);
-      await this.#store.write(designId, output.ops).catch(error => this.#error.set(messageOf(error)));
-      applied.add(output.toolCallId);
+      handled.add(toolCallId);
+      try {
+        await this.#store.write(designId, ops);
+        record.appliedToolCallIds.push(toolCallId);
+      } catch (error) {
+        const reason = messageOf(error);
+        record.failedWrites.push({ toolCallId, reason });
+        this.#error.set(reason);
+      }
     }
-    open.record.appliedToolCallIds = [...applied];
+    if (handled.size === before) return;
     await this.#persist(open);
     await this.#refreshDiff(designId);
   }
