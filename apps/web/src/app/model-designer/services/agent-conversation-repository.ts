@@ -20,8 +20,8 @@ export interface ConversationRecord {
   failedWrites: { toolCallId: string; reason: string }[];
   /** 上一轮结束时的模型快照，下一轮据此计算用户的手动修改 */
   baseline: ModelSnapshot | null;
-  /** 上一轮结束时的会话流游标，刷新后从这里续流 */
-  cursor: ChatSessionPersistedState | null;
+  /** 流的事件 ID 只在所属会话内有效。旧版本没有单独记录 chatId。 */
+  cursor: (ChatSessionPersistedState & { chatId?: string }) | null;
   lastUsedAt: Date;
 }
 
@@ -44,7 +44,7 @@ function toRecord(row: AgentConversation): ConversationRecord {
     appliedToolCallIds: [...row.appliedToolCallIds],
     failedWrites: [...(transcript.failedWrites ?? [])],
     baseline: (row.baseline as ModelSnapshot | null | undefined) ?? null,
-    cursor: (row.cursor as ChatSessionPersistedState | null | undefined) ?? null,
+    cursor: (row.cursor as ConversationRecord['cursor'] | undefined) ?? null,
     lastUsedAt: row.lastUsedAt
   };
 }

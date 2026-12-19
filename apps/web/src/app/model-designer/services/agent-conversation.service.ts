@@ -9,6 +9,7 @@ import { AGENT_GATEWAY } from '../interfaces/designer.interface';
 import { toBranchDiff } from './agent-branch-diff';
 import { AgentConversationRepository, AgentModelStore, type ConversationRecord } from './agent-conversation-repository';
 import {
+  archiveQuestions,
   ASK_USER_TOOL,
   CUSTOM_ANSWER_ID,
   pendingQuestion,
@@ -93,8 +94,25 @@ interface AiBranchState {
 const OTHER_MODEL_BRANCH = '另一个模型还有没合并或丢弃的 AI 变更，请先回到那个模型合并或丢弃，再让 AI 修改当前模型';
 
 /** 只保存续流需要的字段；不存 `isStreaming`，由服务端判断这一轮是否还在进行。 */
-function cursorOf(state: ChatSessionPersistedState | undefined | null): ChatSessionPersistedState | null {
-  return state ? { publicAccessToken: state.publicAccessToken, lastEventId: state.lastEventId } : null;
+function cursorOf(chatId: string, state: ChatSessionPersistedState | undefined): ConversationRecord['cursor'] {
+  return state ? { chatId, publicAccessToken: state.publicAccessToken, lastEventId: state.lastEventId } : null;
+}
+
+/** 旧游标只用 Trigger.dev 的会话 scope 识别缓存归属，不用于授权或构造请求。 */
+function cursorChatId(cursor: NonNullable<ConversationRecord['cursor']>): string | undefined {
+  if (cursor.chatId) return cursor.chatId;
+  const payload = cursor.publicAccessToken.split('.')[1];
+  if (!payload) return undefined;
+  try {
+    const { scopes } = JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/'))) as { scopes?: unknown };
+    const prefix = 'read:sessions:';
+    if (Array.isArray(scopes)) {
+      return scopes.find(scope => typeof scope === 'string' && scope.startsWith(prefix))?.slice(prefix.length);
+    }
+  } catch {
+    // 无法识别的旧格式仍交给原有的续流与令牌刷新流程。
+  }
+  return undefined;
 }
 
 /**
@@ -367,6 +385,12 @@ export class AgentConversationService {
     const existing = this.#opened.get(record.id);
     if (existing) return this.#active.set(existing);
     const chatId = `md-${record.id}`;
+    const previousChatId = record.cursor && cursorChatId(record.cursor);
+    if (previousChatId && previousChatId !== chatId) {
+      record.cursor = null;
+      record.messages = archiveQuestions(record.messages);
+      record.baseline = null;
+    }
     const open = { record, chatId } as OpenConversation;
     const base = this.#createTransport({
       apiUrl: availability.apiUrl,
@@ -406,7 +430,7 @@ export class AgentConversationService {
   /** 第一轮还没结束就刷新时，也要能从会话开头续流。 */
   #firstCursor(open: OpenConversation, state: ChatSessionPersistedState | null): void {
     if (open.record.cursor || !state) return;
-    open.record.cursor = cursorOf(state);
+    open.record.cursor = cursorOf(open.chatId, state);
     void this.#background(this.#persist(open));
   }
 
@@ -491,7 +515,7 @@ export class AgentConversationService {
   async #afterTurn(open: OpenConversation): Promise<void> {
     await this.#queue;
     open.record.messages = open.chat.messages;
-    open.record.cursor = cursorOf(open.transport.getSession(open.chatId)) ?? open.record.cursor;
+    open.record.cursor = cursorOf(open.chatId, open.transport.getSession(open.chatId)) ?? open.record.cursor;
     open.record.lastUsedAt = new Date();
     await this.#persist(open);
     open.record.baseline = await this.#store.snapshot(open.record.modelDesignId);

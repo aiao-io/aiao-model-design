@@ -170,6 +170,21 @@ export function pendingQuestion(messages: readonly UIMessage[]): string | undefi
   return toolParts(last).find(part => toolName(part) === ASK_USER_TOOL && part.state === 'input-available')?.toolCallId;
 }
 
+function archiveQuestion(part: Part): Part {
+  if (!isToolPart(part) || toolName(part) !== ASK_USER_TOOL || part.state !== 'input-available') return part;
+  const asked = question(part);
+  if (!asked) return { type: 'text', text: '' };
+  const options = asked.options.map(({ label, description }) =>
+    description ? `- ${label}（${description}）` : `- ${label}`
+  );
+  return { type: 'text', text: [asked.question, options.join('\n')].filter(Boolean).join('\n\n') };
+}
+
+/** 实例会话已更换，历史里的未答提问和选项只展示文字，避免把新消息当成旧工具的回答。 */
+export function archiveQuestions(messages: UIMessage[]): UIMessage[] {
+  return messages.map(message => ({ ...message, parts: message.parts.map(archiveQuestion) }));
+}
+
 /** 一次需要写入 AI 分支的工具输出。 */
 export interface PendingToolOutput {
   toolCallId: string;
