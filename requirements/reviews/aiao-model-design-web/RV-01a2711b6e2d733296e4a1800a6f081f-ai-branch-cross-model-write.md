@@ -2,7 +2,7 @@
 id: RV-01a2711b6e2d733296e4a1800a6f081f
 title: '未决 AI 分支没有绑定或阻止模型切换，跨模型操作会写入错误分支并一起合并'
 project: 'aiao-model-design-web'
-status: Fixed
+status: Resolved
 severity: 'P1'
 anchors:
   [
@@ -19,7 +19,7 @@ found_snapshot: 'f291a9f5978706ad18a54c3488e35c8df93b8057'
 found_range: branch
 found_base: '04f53175653a98918b585e2093b3fa13c2744880'
 created: 2026-12-14
-updated: 2026-12-14
+updated: 2026-12-20
 pr: https://github.com/aiao-io/rxdb/pull/275
 ---
 
@@ -81,3 +81,15 @@ AI 首次写入会把整个 RxDB 版本管理器切到一个全局 AI 分支，�
   - 没做「每个模型独立的分支上下文」：同一时刻库只能检出一个分支，要做得重新设计分支生命周期，超出本问题。
 - 验证：`agent-conversation.service.spec.ts` 新增 4 个用例：B 的发送被拒且不复用 A 的分支；B 补写的输出不写入、不登记；A 预览期间切换与新建被拦，显示的不是 A 或丢弃之后放行；刷新后切回 AI 分支所属的模型。修复前 4 个全红，修复后全绿。`aiao-model-design-web` 全量 67 个文件、705 个用例通过，覆盖率语句 87.83%、分支 82.31%、函数 83.97%、行 89.55%；`lint`、`typecheck` 通过（`--exclude-task-dependencies`，上游用本检出位已有构建）。
 - 剩余事项：设计器没有组件级测试装置，`onModelSelected()`、`onModelCreated()` 的接线只经类型检查与读码确认，被拦时的横幅与打开 AI 面板未在浏览器里点过。
+
+### EV-01a28fa749157e338cdee3bdcf6d430a：复核
+
+- 时间：2026-12-20T02:53:54+0800
+- 操作：verify
+- 执行者：ai；openai/gpt-6；会话 01a28f84-bd3b-7510-868f-4282407ea905
+- 输入快照：`aaad359e06b07ca07e022677338f38ec0145a4fb`
+- 输出快照：同输入
+- 状态：Fixed → Resolved
+- 结论：从画布新建第二个模型，在该模型生成博客并保持 AI 修改待处理。切回原模型和新建模型分别被拦下，横幅和 AI 面板均出现，当前模型未变。合并后可切回空的原模型，列表无被拦截的新模型。
+- 验证：`apps/web-e2e/src/ai-panel.spec.ts:88` 新增 Chromium 回归。真实画布与本地库、脚本化智能体，`pnpm nx run aiao-model-design-web-e2e:e2e --parallel=1` 通过 9 例，服务层另有分支归属和恢复回归。
+- 剩余事项：无。

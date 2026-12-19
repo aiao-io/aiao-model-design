@@ -5,7 +5,7 @@ status: Done
 priority: High
 epic: MODEL-EPIC-001
 created: 2026-11-11
-updated: 2026-12-15
+updated: 2026-12-20
 tags: [worker, trigger-dev, deploy]
 dependsOn: []
 capabilities: []
@@ -51,7 +51,7 @@ capabilities: []
 | 12  | 公网 Worker，密钥是开发环境密钥（`tr_dev_`）                          | `GET /api/agent/config` 或 `POST /api/agent/session`                                               | 503 并说明应换 Production 环境密钥，不调用实例，响应不含密钥；设计器的 AI 面板显示这条原因（开发环境的 run 只有本机 `trigger dev` 会话执行，线上会排队到 TTL 过期） | ✅   |
 | 13  | 本机回环地址上的 `nx dev` Worker                                      | 同上                                                                                               | 开发环境密钥照常可用；`tr_prod_`、`tr_stg_`、`tr_preview_` 密钥在任何地址上都不受影响                                                                               | ✅   |
 
-验收证据入口：`apps/api/src/agent-session.spec.ts`、`apps/api/src/edge/router.spec.ts`（模拟 fetch；#12、#13）、`agent-conversation.service.spec.ts` 与 `ai-chat-panel.component.spec.ts`（#12 的原因显示）、`apps/api/scripts/test-worker.mjs`（wrangler 本地运行时 + 出站代理 + Chromium）、`aiao-model-design-api:build`。#10 是实例一侧的真实环境证据：本机自建实例上，Worker 签发的会话令牌让真实 Chromium 收到经实例 S2 会话流到达的回复，并在画布写入 Customer（当时经已移除的登录流程进入设计器）；Trigger.dev Cloud 上按 Worker 的方式建会话再发一轮建模请求，回复到达（不经过登录）。去掉登录之后整条链路（不登录的真实浏览器、去掉登录的 Worker 构建）由 [MODEL-US-005](MODEL-US-005-remove-login-open-api.md) #12 验收，尚未执行。#11 由实例上的真实部署验收。汇总见[验收台账](../../verification-report.md)。
+验收证据入口：`apps/api/src/agent-session.spec.ts`、`apps/api/src/edge/router.spec.ts`（模拟 fetch；#12、#13）、`agent-conversation.service.spec.ts` 与 `ai-chat-panel.component.spec.ts`（#12 的原因显示）、`apps/api/scripts/test-worker.mjs`（wrangler 本地运行时 + 出站代理 + Chromium）、`aiao-model-design-api:build`。#10 是实例一侧的真实环境证据：本机自建实例上，Worker 签发的会话令牌让真实 Chromium 收到经实例 S2 会话流到达的回复，并在画布写入 Customer（当时经已移除的登录流程进入设计器）；Trigger.dev Cloud 上按 Worker 的方式建会话再发一轮建模请求，回复到达（不经过登录）。去掉登录之后整条链路（不登录的真实浏览器、去掉登录的 Worker 构建）由 [MODEL-US-005](MODEL-US-005-remove-login-open-api.md) #12 在本机自建实例上验证通过。#11 由实例上的真实部署验收。汇总见[验收台账](../../verification-report.md)。
 
 ## 技术笔记
 

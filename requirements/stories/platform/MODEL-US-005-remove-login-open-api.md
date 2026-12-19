@@ -1,11 +1,11 @@
 ---
 id: MODEL-US-005
 title: 移除登录，API 暂不限制访问
-status: In Progress
+status: Done
 priority: High
 epic: MODEL-EPIC-001
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-20
 tags: [worker, web, dev-env, auth]
 dependsOn: [MODEL-US-002, MODEL-US-102]
 capabilities: []
@@ -50,8 +50,8 @@ capabilities: []
 | 9   | `build-agent-fixture` 构建                                             | `aiao-model-design-web-e2e:e2e`                                                    | 打开面板就能输入，界面上没有指向登录的链接；夹具的「未配置」模式说明原因、输入框禁用                                                                                                                                   | ✅   |
 | 10  | 仓库检出                                                               | 检索 Supabase、登录页、测试账号相关的代码、脚本、compose 与配置                    | `infra/supabase/`、`scripts/supabase/`、测试账号脚本、`supabase-*` 目标与 `login.*` 都不存在；`nx dev` 不依赖它们；本地 Worker 的 `.dev.vars` 只含 `TRIGGER_*`                                                         | ✅   |
 | 11  | 本地                                                                   | `aiao-model-design:dev-test` 与 `aiao-model-design:security-test`                  | 通过：准备脚本、导航页渲染与安全门禁不再读取 Supabase 凭据                                                                                                                                                             | ✅   |
-| 12  | 自建实例已部署智能体；Worker 是去掉登录之后的构建，没有 `SUPABASE_*`   | 真实浏览器打开设计器，不登录，发送第一条消息                                       | `POST /api/agent/session` 返回 200，会话创建成功，回复从实例的会话流到达，工具产出写进画布的 AI 分支（真实环境）                                                                                                       | ⬜   |
-| 13  | 浏览器里有去掉登录之前创建的会话（游标里的令牌属于旧 `chatId`）        | 打开它并继续发送                                                                   | 历史消息仍在、可以继续对话；令牌由 Worker 按新的 `md-<会话 ID>` 重新签发，实例上另建会话，智能体看不到旧会话的历史轮次；去掉登录时中途的那一轮不续流（真实环境）                                                       | ⬜   |
+| 12  | 自建实例已部署智能体；Worker 是去掉登录之后的构建，没有 `SUPABASE_*`   | 真实浏览器打开设计器，不登录，发送第一条消息                                       | `POST /api/agent/session` 返回 200，会话创建成功，回复从实例的会话流到达，工具产出写进画布的 AI 分支（真实环境）                                                                                                       | ✅   |
+| 13  | 浏览器里有去掉登录之前创建的会话（游标里的令牌属于旧 `chatId`）        | 打开它并继续发送                                                                   | 历史消息仍在、可以继续对话；令牌由 Worker 按新的 `md-<会话 ID>` 重新签发，实例上另建会话，智能体看不到旧会话的历史轮次；去掉登录时中途的那一轮不续流（真实环境）                                                       | ✅   |
 
 状态符号：⬜ 未开始 / ⚠️ 进行中或有保留 / ✅ 通过
 
@@ -61,14 +61,15 @@ capabilities: []
 - Worker 运行时（#3、#5）：`apps/api/scripts/test-worker.mjs`，真实的 wrangler 本地运行时与 Chromium；Trigger.dev 实例是出站代理后面的桩，不是真实实例。
 - web（#6～#9）：`__tests__/services/agent-conversation.service.spec.ts`（入口状态、`chatId`）、`adapters/agent-gateway.spec.ts`、`__tests__/components/ai/` 下的面板与空状态用例、`apps/web-e2e/src/ai-panel.spec.ts`（脚本化智能体构建上的 Chromium 用例）。
 - 清理与门禁（#10、#11）：仓库检索；`scripts/dev/*.spec.mjs`、`scripts/trigger/*.spec.mjs` 与 `scripts/check-web-secrets.spec.mjs`。
-- #12、#13 需要真实实例与真实浏览器，尚未执行；记录与待验项见[验收台账](../../verification-report.md#去掉登录)。
+- #12 在本机自建实例的 Production 环境用 Chromium 验证，匿名签发成功，工具新增的实体出现在画布和待合并的 AI 分支。
+- #13 在同一浏览器数据目录依次打开登录版和当前构建，使用真实 Worker 与 Trigger.dev Cloud。完成和中途关页的旧轮次都能查看，继续发送时只进入新会话。复验步骤与环境见[验收台账](../../verification-report.md#去掉登录)。
 
 ## 技术笔记
 
 - **为什么 `chatId` 不再含用户 ID**：没有用户身份可放。`md-<会话 ID>` 里的会话 ID 来自本地 `AgentConversation.id`（UUID v7），令牌按会话授权，所以会话 ID 现在是唯一把令牌限定到一个会话的东西；这是 D-12 接受的代价，不是实现疏漏。
 - **仍然有的保护**：令牌读写仅限一个会话；同源写入检查拒绝浏览器里的跨站页面；Worker 不持有模型密钥，web 构建产物不含服务端密钥（`security-check`）。没有的保护：调用方身份、归属、配额与限流。
 - **没有留的接口**：不保留 `AgentGateway` 里的用户相关方法或 Worker 的认证扩展点；将来要加访问控制，按当时的方案设计，不沿用被删掉的 Supabase 链路。
-- **旧会话的游标**：去掉登录之前保存的游标里，令牌与事件 ID 属于旧 `chatId` 对应的会话；打开旧会话时传输会带着它们去连新 `chatId` 的会话流。这条路径没有在真实实例上验证过，所以 #13 保持 ⬜。智能体的对话历史存在实例的会话里（传输每次只发最新一条消息，智能体没有注册 `hydrateMessages`），新 `chatId` 对应的新会话里没有旧轮次，所以界面里的旧消息仍在，智能体却看不到它们。
+- **旧会话的游标**随本地消息保存。新游标记录所属 `chatId`，旧格式根据 Trigger.dev 令牌的会话 scope 识别缓存归属，签发与授权仍由 Worker 和实例处理。发现会话 ID 已变更时，保留本地历史，未答提问只显示文字，重置事件游标和回读基线。下次发送时按 `md-<会话 ID>` 重新签发。传输只发最新一条消息，智能体没有注册 `hydrateMessages`，新会话收不到旧对话。
 - **已部署的 Worker**：重新部署后不再读取 `SUPABASE_URL`、`SUPABASE_ANON_KEY`；旧 secret 可以用 `wrangler secret delete` 清掉。
 
 ## 实现文件
@@ -83,6 +84,7 @@ capabilities: []
 
 ## References
 
+- [PR #20](https://github.com/aiao-io/aiao-model-design/pull/20)
 - [D-12](../../decisions.md#d-12去掉登录api-暂不限制)
 - [MODEL-US-002](MODEL-US-002-trigger-session-gateway.md)
 - [MODEL-US-004](MODEL-US-004-local-dev-environment.md)

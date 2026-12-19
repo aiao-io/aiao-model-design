@@ -1,6 +1,6 @@
 # 模型设计器应用需求
 
-当前交付：[9/11 已交付]。状态真相源为 `stories/<domain>/MODEL-US-*.md` 的 YAML `status`，其余视图由故事派生。
+当前交付：[11/11 已交付]。状态真相源为 `stories/<domain>/MODEL-US-*.md` 的 YAML `status`，其余视图由故事派生。
 
 ## 当前范围
 
@@ -23,7 +23,7 @@
 | ------------------------------------------------------ | -------------------------- |
 | [CONVENTIONS.md](CONVENTIONS.md)                       | 编号段、引用规则与应用门禁 |
 | [status-overview.md](status-overview.md)               | 故事状态与统计             |
-| [roadmap.md](roadmap.md)                               | 当前批次、后续顺序与前置   |
+| [roadmap.md](roadmap.md)                               | 交付记录与未排期方向       |
 | [decisions.md](decisions.md)                           | 生效决策与执行条件         |
 | [capability-matrix.md](capability-matrix.md)           | 当前能力与未验证的边界     |
 | [verification-report.md](verification-report.md)       | 分层验收证据与待验项       |

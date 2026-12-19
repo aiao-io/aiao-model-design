@@ -1,6 +1,6 @@
 ---
 id: MODEL-EPIC-002
-status: In Progress
+status: Done
 startDate: 2026-11-12
 targetDate: TBD
 owner: jimmy
@@ -15,7 +15,7 @@ owner: jimmy
 ## 目标
 
 - [x] 升级为产品根目录，按运行时拆成三个应用与一个私有包，门禁覆盖结构、依赖方向、影响范围与安全边界（[MODEL-US-003](../stories/platform/MODEL-US-003-product-root.md)）。
-- [ ] 一条 `pnpm nx dev aiao-model-design` 拉起本地自托管 Trigger.dev、Worker 与热更新的 Web，按配置接入智能体，并打开开发导航；去掉 Supabase 之后的真实运行待复验（[MODEL-US-004](../stories/platform/MODEL-US-004-local-dev-environment.md)）。
+- [x] 一条 `pnpm nx dev aiao-model-design` 拉起本地自托管 Trigger.dev、Worker 与热更新的 Web，按配置接入智能体，并打开开发导航（[MODEL-US-004](../stories/platform/MODEL-US-004-local-dev-environment.md)）。
 
 ## 故事
 

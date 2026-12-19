@@ -2,7 +2,7 @@
 id: RV-01a27116803f7977bc96eec5e89957b5
 title: 'AI 工具写入失败后仍被记为已应用，刷新或重试会永久丢掉模型变更'
 project: 'aiao-model-design-web'
-status: Disputed
+status: Resolved
 severity: 'P1'
 anchors:
   [
@@ -17,7 +17,7 @@ found_snapshot: 'f291a9f5978706ad18a54c3488e35c8df93b8057'
 found_range: branch
 found_base: '04f53175653a98918b585e2093b3fa13c2744880'
 created: 2026-12-14
-updated: 2026-12-14
+updated: 2026-12-20
 pr: https://github.com/aiao-io/rxdb/pull/275
 ---
 
@@ -76,3 +76,39 @@ AI 工具输出包含模型操作时，如果写入当前 AI 分支失败，服�
   4. 被拒的修改从未写入，模型里没有可丢的用户数据；智能体下一轮按真实快照继续，用户也可以让 AI 重做。MODEL-US-102 AC#3 的「漏写的补写」指已到达、还没来得及写的输出（例如写入队列排空前关了页面），它们不在已写入集合里，现状照样补写。
 - 验证：复核 `agent-conversation.service.ts:337`、`:353-358`、`:365-378`、`agent-messages.ts:93-103`、`model-ops-writer.ts:15`、`:26` 与 MODEL-US-102 AC#2、#3、#12。现有用例「写入失败时记录原因，不会反复重试」「重新打开有游标的会话时续流，并补写之前没写入的工具输出」在本次 `aiao-model-design-web` 全量测试中通过（67 个文件、705 个用例）。
 - 剩余事项：真正的缺口只在展示：刷新后这次失败不留痕迹，工具卡片仍显示完成。要改的话另立 P3 体验问题（单独存下写入失败的 `toolCallId`，卡片显示「未写入」），不改变「不自动重试」。待维护者裁决 Dismissed，或按 Accepted 记下决定。
+
+### EV-01a28fa748d471a08650aa35379fd50c：复核
+
+- 时间：2026-12-20T02:53:54+0800
+- 操作：verify
+- 执行者：ai；openai/gpt-6；会话 01a28f84-bd3b-7510-868f-4282407ea905
+- 输入快照：`8afb9b083e7127b8d19818bdc022ad99a2e5d601`
+- 输出快照：同输入
+- 状态：Disputed → Open
+- 结论：首次失败时面板确实报错。但失败 ID 混入已写入集合，刷新后工具又显示成功，用户无法区分未落地的操作与已应用的修改。这部分问题成立。重开时自动回放可能重新引入过期修改，应保留独立的失败结果。
+- 验证：在 `apps/web/src/app/model-designer/__tests__/` 下先加三层回归，`pnpm nx run aiao-model-design-web:test -- agent-conversation.service.spec.ts agent-branch-repository.spec.ts ai-tool-group.component.spec.ts` 出现 3 个预期失败。失败调用 c1 被当成成功，SQLite 记录没有失败列表，操作摘要没有未写入计数。
+- 剩余事项：分开持久化处理结果，确认重新打开及续流均不重放旧失败。
+
+### EV-01a28fd3a0d0743a9b09d9722a4355cb：修复
+
+- 时间：2026-12-20T03:42:20+0800
+- 操作：fix
+- 执行者：ai；openai/gpt-6；会话 01a28f84-bd3b-7510-868f-4282407ea905
+- 输入快照：`8afb9b083e7127b8d19818bdc022ad99a2e5d601`
+- 输出快照：`aaad359e06b07ca07e022677338f38ec0145a4fb`
+- 状态：Open → Fixed
+- 结论：在 `agent-conversation.service.ts` 和 `agent-conversation-repository.ts` 中仅在事务成功后登记已应用，失败原因单独写入会话。操作卡与中英文摘要展示「未写入」。未处理的调用仍补写，失败调用不在旧分支处理后重放。
+- 验证：上述三份定向测试转绿，服务、SQLite 与组件共 47 例通过。新增重放旧失败和发起新调用的断言后，完整 Web 测试与静态检查通过。
+- 剩余事项：复核持久化、重开及再次发起操作。
+
+### EV-01a28fd3a0d47621bfc3411adfef1e81：复核
+
+- 时间：2026-12-20T03:42:20+0800
+- 操作：verify
+- 执行者：ai；openai/gpt-6；会话 01a28f84-bd3b-7510-868f-4282407ea905
+- 输入快照：`4608664c79ab97f75267589f30f31001e838ed56`
+- 输出快照：同输入
+- 状态：Fixed → Resolved
+- 结论：失败后清空分支、重开和重放同一调用均未创建新分支，卡片保留原因。按新快照发起的另一调用成功，只有新 ID 进入已应用集合。原有数据未保存的历史失败原因无法追溯。
+- 验证：`agent-conversation.service.spec.ts`、`agent-branch-repository.spec.ts` 与 `ai-tool-group.component.spec.ts` 分别覆盖重放去重、SQLite 往返和面板呈现。产品 `verify` 通过。
+- 剩余事项：无。
