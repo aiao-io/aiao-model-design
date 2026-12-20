@@ -247,6 +247,7 @@ export const ZH_TRANSLATIONS: ModelDesignerTranslations = {
     reasoning: '思考过程',
     toolRunning: '正在{tool}…',
     toolsDone: '已完成 {count} 项操作',
+    toolsNotWritten: '{count} 项未写入',
     toolsRejected: '{count} 项未通过校验',
     toolInterrupted: '已中断',
     toolCalls: '操作',

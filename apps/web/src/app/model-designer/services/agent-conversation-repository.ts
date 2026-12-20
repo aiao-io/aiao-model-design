@@ -16,10 +16,12 @@ export interface ConversationRecord {
   messages: UIMessage[];
   /** 已写入 AI 分支的工具调用，重放或续流时据此去重 */
   appliedToolCallIds: string[];
+  /** 本地事务已拒绝的输出，保留失败原因，不在重开会话时自动回放 */
+  failedWrites: { toolCallId: string; reason: string }[];
   /** 上一轮结束时的模型快照，下一轮据此计算用户的手动修改 */
   baseline: ModelSnapshot | null;
-  /** 上一轮结束时的会话流游标，刷新后从这里续流 */
-  cursor: ChatSessionPersistedState | null;
+  /** 流的事件 ID 只在所属会话内有效。旧版本没有单独记录 chatId。 */
+  cursor: (ChatSessionPersistedState & { chatId?: string }) | null;
   lastUsedAt: Date;
 }
 
@@ -33,14 +35,16 @@ export interface AiBranchRecord {
 }
 
 function toRecord(row: AgentConversation): ConversationRecord {
+  const transcript = row.transcript as Partial<Pick<ConversationRecord, 'messages' | 'failedWrites'>>;
   return {
     id: row.id,
     name: row.name,
     modelDesignId: row.modelDesignId,
-    messages: ((row.transcript as { messages?: UIMessage[] }).messages ?? []).map(message => ({ ...message })),
+    messages: (transcript.messages ?? []).map(message => ({ ...message })),
     appliedToolCallIds: [...row.appliedToolCallIds],
+    failedWrites: [...(transcript.failedWrites ?? [])],
     baseline: (row.baseline as ModelSnapshot | null | undefined) ?? null,
-    cursor: (row.cursor as ChatSessionPersistedState | null | undefined) ?? null,
+    cursor: (row.cursor as ConversationRecord['cursor'] | undefined) ?? null,
     lastUsedAt: row.lastUsedAt
   };
 }
@@ -81,7 +85,7 @@ export class AgentConversationRepository {
     const row = await firstValueFrom(AgentConversation.get(record.id as UUID));
     Object.assign(row, {
       name: record.name,
-      transcript: { messages: record.messages },
+      transcript: { messages: record.messages, failedWrites: record.failedWrites },
       appliedToolCallIds: [...record.appliedToolCallIds],
       baseline: record.baseline as unknown as Record<string, unknown> | null,
       cursor: record.cursor as unknown as Record<string, unknown> | null,

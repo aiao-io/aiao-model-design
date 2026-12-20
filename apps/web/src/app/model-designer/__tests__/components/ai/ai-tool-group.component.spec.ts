@@ -36,6 +36,17 @@ describe('AiToolGroupComponent', () => {
     expect(host.querySelectorAll('li')).toHaveLength(0);
   });
 
+  it('写入失败的操作单独计数，展开能看到本地失败原因', () => {
+    const { fixture, host, toggle } = render([
+      done('c1', 'add_entities'),
+      { id: 'c2', name: 'remove_entities', state: 'not-written', summary: '目标已删除' }
+    ]);
+    expect(toggle().textContent).toContain('已完成 1 项操作 · 1 项未写入');
+    toggle().click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-state="not-written"]')?.textContent).toContain('目标已删除');
+  });
+
   it('展开后逐项列出操作名与结果', () => {
     const { fixture, host, toggle } = render([
       done('c1', 'add_entities', '已新增 3 个实体'),

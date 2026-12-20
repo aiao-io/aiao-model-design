@@ -28,6 +28,12 @@ import { ModelDesignService } from '../../services/model-design.service';
 
 const removeOrder: ModelOp[] = [{ op: 'removeEntity', entityId: 'e-order' }];
 
+function sessionToken(chatId: string): string {
+  const scopes = [`read:sessions:${chatId}`, `write:sessions:${chatId}`];
+  const payload = btoa(JSON.stringify({ scopes })).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+  return `header.${payload}.signature`;
+}
+
 function streamOf(chunks: UIMessageChunk[]): ReadableStream<UIMessageChunk> {
   return new ReadableStream({
     start(controller) {
@@ -112,6 +118,7 @@ class MemoryRepository {
       modelDesignId,
       messages: [],
       appliedToolCallIds: [],
+      failedWrites: [],
       baseline: null,
       cursor: null,
       lastUsedAt: new Date(2026, 10, this.#count)
@@ -557,6 +564,75 @@ describe('AgentConversationService', () => {
     await vi.waitFor(() => expect(service.turnError()).toBeNull());
   });
 
+  it('登录版的会话保留历史，旧流与未答提问都不接到新会话上', async () => {
+    await repository.create('design-1', '登录版');
+    const record = repository.rows.get('conversation-1') as ConversationRecord;
+    record.cursor = { publicAccessToken: sessionToken('md-previous-user-conversation-1'), lastEventId: 'old' };
+    record.baseline = { ...sampleShop(), entities: [] };
+    record.messages = [
+      { id: 'u1', role: 'user', parts: [{ type: 'text', text: '添加商品' }] },
+      {
+        id: 'a1',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-ask_user',
+            state: 'input-available',
+            toolCallId: 'q1',
+            input: { question: '怎么关联？', options: [{ id: 'a', label: '直接', description: '不经过明细' }] }
+          }
+        ]
+      }
+    ];
+    const service = setup();
+    await ready(service);
+    service.selectSession(record.id);
+    const transport = transports[0];
+    expect(transport.options).toMatchObject({ chatId: 'md-conversation-1', cursor: null });
+    expect(transport.reconnects).toBe(0);
+    expect(service.awaitingAnswer()).toBe(false);
+    expect(service.messages().map(item => item.content)).toEqual(['添加商品', '怎么关联？\n\n- 直接（不经过明细）']);
+    transport.options.onSession({ publicAccessToken: 'new', lastEventId: 'start' });
+    await vi.waitFor(() =>
+      expect(repository.rows.get(record.id)?.cursor).toMatchObject({
+        chatId: 'md-conversation-1',
+        lastEventId: 'start'
+      })
+    );
+    transport.responses.push(turn('a2', text('好的')));
+    await service.send('重新开始');
+    expect(transport.clientData[0]).toEqual({ model: sampleShop(), edits: [] });
+    expect(transport.sends[0].at(-1)).toMatchObject({ role: 'user', parts: [{ text: '重新开始' }] });
+    await vi.waitFor(() =>
+      expect(repository.rows.get(record.id)?.cursor).toMatchObject({
+        chatId: 'md-conversation-1',
+        lastEventId: 'evt-1'
+      })
+    );
+  });
+
+  it('游标已记录其他会话的 ID 时，即使令牌是不透明的也不续流', async () => {
+    await repository.create('design-1', '其他会话');
+    const record = repository.rows.get('conversation-1') as ConversationRecord;
+    record.cursor = { chatId: 'md-other', publicAccessToken: 'pat', lastEventId: 'evt-1' };
+    const service = setup();
+    await ready(service);
+    service.selectSession(record.id);
+    expect(transports[0].options.cursor).toBeNull();
+    expect(transports[0].reconnects).toBe(0);
+  });
+
+  it('免登录版本保存的游标即使没有单独记录 chatId，也能继续同一会话', async () => {
+    await repository.create('design-1', '免登录');
+    const record = repository.rows.get('conversation-1') as ConversationRecord;
+    record.cursor = { publicAccessToken: sessionToken('md-conversation-1'), lastEventId: 'evt-2' };
+    const service = setup();
+    await ready(service);
+    service.selectSession(record.id);
+    expect(transports[0].options.cursor).toEqual(record.cursor);
+    expect(transports[0].reconnects).toBe(1);
+  });
+
   it('重新打开有游标的会话时续流，并补写之前没写入的工具输出', async () => {
     await repository.create('design-1', '旧轮');
     const persisted = repository.rows.get('conversation-1') as ConversationRecord;
@@ -627,7 +703,7 @@ describe('AgentConversationService', () => {
     expect(service.reviewOutcome()).toBeNull();
   });
 
-  it('写入失败时记录原因，不会反复重试', async () => {
+  it('写入失败时单独记下原因，重开后仍提示未写入，不会把过期操作补进新分支', async () => {
     failWrite = new Error('对象 e-order 不存在');
     const service = setup();
     await ready(service);
@@ -637,7 +713,29 @@ describe('AgentConversationService', () => {
     );
     await service.send('删');
     await vi.waitFor(() => expect(service.error()).toBe('对象 e-order 不存在'));
-    await vi.waitFor(() => expect(repository.rows.get('conversation-1')?.appliedToolCallIds).toEqual(['c1']));
+    await vi.waitFor(() => expect(repository.rows.get('conversation-1')?.baseline).toEqual(sampleShop()));
+    expect(repository.rows.get('conversation-1')?.appliedToolCallIds).toEqual([]);
+    const expected = [{ kind: 'tools', tools: [{ id: 'c1', state: 'not-written', summary: '对象 e-order 不存在' }] }];
+    expect(service.messages().at(-1)?.blocks).toMatchObject(expected);
+
+    await service.discard();
+    failWrite = null;
+    TestBed.resetTestingModule();
+    const reopened = setup();
+    await ready(reopened);
+    reopened.selectSession('conversation-1');
+    expect(reopened.messages().at(-1)?.blocks).toMatchObject(expected);
+    transports[1].responses.push(turn('a2', toolOutput('c1', 'remove_entities', { ok: true, ops: removeOrder })));
+    await reopened.send('检查画布');
+    await vi.waitFor(() => expect(repository.rows.get('conversation-1')?.messages).toHaveLength(4));
+    expect(writes).toEqual([]);
+    expect(reopened.currentBranchId()).toBeNull();
+    expect(transports[1].clientData[0]).toMatchObject({ model: sampleShop() });
+
+    transports[1].responses.push(turn('a3', toolOutput('c2', 'remove_entities', { ok: true, ops: removeOrder })));
+    await reopened.send('按当前画布重新删订单');
+    await vi.waitFor(() => expect(repository.rows.get('conversation-1')?.appliedToolCallIds).toEqual(['c2']));
+    expect(writes).toEqual([removeOrder]);
   });
 
   it('发送前读不出快照时显示原因，不发送也不抛出', async () => {
@@ -679,7 +777,7 @@ describe('AgentConversationService', () => {
     await vi.waitFor(() => expect(service.error()).toBe('读不出模型'));
     const saved = repository.rows.get('conversation-1');
     expect(saved?.messages.map(message => message.role)).toEqual(['user', 'assistant']);
-    expect(saved?.cursor).toEqual({ publicAccessToken: 'pat', lastEventId: 'evt-1' });
+    expect(saved?.cursor).toEqual({ chatId: 'md-conversation-1', publicAccessToken: 'pat', lastEventId: 'evt-1' });
   });
 
   it('保存会话失败时显示原因', async () => {

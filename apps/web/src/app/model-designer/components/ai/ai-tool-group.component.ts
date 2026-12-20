@@ -27,7 +27,7 @@ type ToolRowState = ChatToolCard['state'] | 'interrupted';
       >
         @if (runningTool()) {
           <lucide-icon class="text-primary shrink-0 animate-spin" [img]="LoaderIcon" aria-hidden="true" size="14" />
-        } @else if (doneCount() === 0) {
+        } @else if (doneCount() === 0 || notWrittenCount() > 0) {
           <lucide-icon class="text-warning shrink-0" [img]="AlertIcon" aria-hidden="true" size="14" />
         } @else {
           <lucide-icon class="text-success shrink-0" [img]="CheckIcon" aria-hidden="true" size="14" />
@@ -53,6 +53,7 @@ type ToolRowState = ChatToolCard['state'] | 'interrupted';
                 @case ('done') {
                   <lucide-icon class="text-success mt-0.5 shrink-0" [img]="CheckIcon" aria-hidden="true" size="12" />
                 }
+                @case ('not-written')
                 @case ('failed') {
                   <lucide-icon class="text-warning mt-0.5 shrink-0" [img]="AlertIcon" aria-hidden="true" size="12" />
                 }
@@ -102,6 +103,8 @@ export class AiToolGroupComponent {
 
   protected readonly doneCount = computed(() => this.tools().filter(tool => tool.state === 'done').length);
 
+  protected readonly notWrittenCount = computed(() => this.tools().filter(tool => tool.state === 'not-written').length);
+
   protected readonly summary = computed(() => {
     const ai = this.t().ai;
     const running = this.runningTool();
@@ -110,6 +113,7 @@ export class AiToolGroupComponent {
     const interrupted = this.rows().some(row => row.state === 'interrupted');
     return [
       fillTemplate(ai.toolsDone, { count: this.doneCount() }),
+      ...(this.notWrittenCount() ? [fillTemplate(ai.toolsNotWritten, { count: this.notWrittenCount() })] : []),
       ...(failed ? [fillTemplate(ai.toolsRejected, { count: failed })] : []),
       ...(interrupted ? [ai.toolInterrupted] : [])
     ].join(' · ');

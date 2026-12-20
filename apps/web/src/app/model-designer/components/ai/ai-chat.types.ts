@@ -3,7 +3,7 @@ export interface ChatToolCard {
   id: string;
   /** 工具名，界面按翻译表显示 */
   name: string;
-  state: 'running' | 'done' | 'failed';
+  state: 'running' | 'done' | 'failed' | 'not-written';
   /** 成功时的摘要或失败原因 */
   summary: string;
 }

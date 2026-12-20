@@ -1,11 +1,11 @@
 ---
 id: MODEL-US-004
 title: 本地开发环境与开发导航
-status: In Progress
+status: Done
 priority: Medium
 epic: MODEL-EPIC-002
 created: 2026-11-12
-updated: 2026-12-15
+updated: 2026-12-20
 tags: [tooling, nx, dev-experience]
 dependsOn: [MODEL-US-003]
 capabilities: []
@@ -43,14 +43,17 @@ capabilities: []
 | 3   | 准备完成                        | 查看生成的文件                                  | Worker 的运行配置与导航页只写在忽略的 `apps/api/.wrangler/local-dev/`；本地 Trigger key 恢复时只回填忽略的 `apps/api/.dev.vars` 与 `infra/trigger/.env`（权限 600），不改 `wrangler.jsonc`；导航页不含任何服务端密钥                                                                                                                                     | ✅   |
 | 4   | `.dev.vars` 的 Trigger.dev 配置 | 执行 `nx dev`                                   | 缺少本地开发密钥时从唯一 Development runtime 自动恢复 key 与项目 ref 并回填忽略文件；本地实例无项目/key 时 AI 入口禁用并说明初始化步骤；开发环境密钥省略地址时默认连接 `http://127.0.0.1:8030` 并启动 `trigger dev`；生产等环境密钥显式配置地址后使用已部署版本；多项目无法唯一选择、缺 `.env.agent`、非开发密钥缺地址、地址无效或密钥格式无效时明确报错 | ✅   |
 | 5   | 全部服务就绪                    | 观察 `nx dev`                                   | 自动打开导航页一次；`AIAO_DEV_OPEN=false` 时不打开                                                                                                                                                                                                                                                                                                       | ✅   |
-| 6   | 本机 Docker                     | 执行 `pnpm nx dev aiao-model-design`            | 导航页列出设计器、Worker 与 Trigger.dev 入口和 AI 接入状态，入口可达，手机宽度无横向滚动；设计器正常渲染，AI 入口可用且不需要登录；改 Web 源码后页面自动重新加载                                                                                                                                                                                         | ⬜   |
-| 7   | 本机自建实例，生产环境密钥      | 执行 `nx dev` 并在设计器里发送一条消息          | 导航页显示已部署版本与实例地址，Worker 为会话签发令牌，回复到达                                                                                                                                                                                                                                                                                          | ⬜   |
-| 8   | 本机自建实例，开发环境密钥      | 执行 `nx dev`                                   | `dev-agent` 启动 `trigger dev` 并连上实例                                                                                                                                                                                                                                                                                                                | ⬜   |
-| 9   | 运行中                          | 停止 `nx dev`                                   | 应用进程退出、端口释放；本地 Trigger.dev 容器继续运行并保留数据                                                                                                                                                                                                                                                                                          | ⬜   |
+| 6   | 本机 Docker                     | 执行 `pnpm nx dev aiao-model-design`            | 导航页列出设计器、Worker 与 Trigger.dev 入口和 AI 接入状态，入口可达，手机宽度无横向滚动；设计器正常渲染，AI 入口可用且不需要登录；改 Web 源码后页面自动重新加载                                                                                                                                                                                         | ✅   |
+| 7   | 本机自建实例，生产环境密钥      | 执行 `nx dev` 并在设计器里发送一条消息          | 导航页显示已部署版本与实例地址，Worker 为会话签发令牌，回复到达                                                                                                                                                                                                                                                                                          | ✅   |
+| 8   | 本机自建实例，开发环境密钥      | 执行 `nx dev`                                   | `dev-agent` 启动 `trigger dev` 并连上实例                                                                                                                                                                                                                                                                                                                | ✅   |
+| 9   | 运行中                          | 停止 `nx dev`                                   | 应用进程退出、端口释放；本地 Trigger.dev 容器继续运行并保留数据                                                                                                                                                                                                                                                                                          | ✅   |
 
 状态符号：⬜ 未开始 / ⚠️ 进行中或有保留 / ✅ 通过
 
-验收证据：#1～#5 由 `aiao-model-design:dev-test` 的 Node 测试覆盖（#2 另加仓库检索）。#6～#9 要真实运行 `nx dev`（Docker）：去掉 Supabase 改了 `dev` 与 `dev-config` 的编排，此前在含 Supabase 的编排上做过的真实运行不再算作这四条的证据，需要在新编排上复跑；旧记录与待验项见[验收台账](../../verification-report.md#本地开发环境)。
+验收证据见[本地开发环境台账](../../verification-report.md#本地开发环境)。
+
+- #1～#5 由 `aiao-model-design:dev-test` 的 Node 测试覆盖，#2 另有仓库检索。
+- #6～#9 在去掉 Supabase 的编排上运行 `pnpm nx dev aiao-model-design`。Chromium 验证了窄屏导航、入口和热更新。开发密钥下本地 worker 注册了建模任务，生产密钥下本机自建实例的已部署版本返回了回复。Ctrl-C 后应用端口释放，容器和项目数据保留。
 
 ## 技术笔记
 
@@ -67,6 +70,7 @@ capabilities: []
 
 ## References
 
+- [PR #20](https://github.com/aiao-io/aiao-model-design/pull/20)
 - [D-10](../../decisions.md#d-10本地开发环境)、[D-12](../../decisions.md#d-12去掉登录api-暂不限制)
 - [MODEL-EPIC-002](../../epics/MODEL-EPIC-002.md)
 - [MODEL-US-005](MODEL-US-005-remove-login-open-api.md)

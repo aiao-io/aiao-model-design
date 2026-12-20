@@ -260,6 +260,8 @@ export interface ModelDesignerTranslations {
     toolsDone: string;
     /** `{count}` 为未通过校验的操作数 */
     toolsRejected: string;
+    /** `{count}` 为写入本地 AI 分支失败的操作数 */
+    toolsNotWritten: string;
     toolInterrupted: string;
     toolCalls: string;
     questionHint: string;
@@ -551,6 +553,7 @@ export const DEFAULT_TRANSLATIONS: ModelDesignerTranslations = {
     reasoning: 'Reasoning',
     toolRunning: '{tool}…',
     toolsDone: '{count} actions done',
+    toolsNotWritten: '{count} not written',
     toolsRejected: '{count} rejected by validation',
     toolInterrupted: 'Interrupted',
     toolCalls: 'Actions',

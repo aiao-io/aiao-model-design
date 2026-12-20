@@ -57,8 +57,9 @@ function outputText(output: unknown): string {
   return Array.isArray(value.errors) ? value.errors.join('\n') : '';
 }
 
-function toolCard(part: ToolPart): ChatToolCard {
+function toolCard(part: ToolPart, failure?: string): ChatToolCard {
   const base = { id: part.toolCallId, name: toolName(part) };
+  if (failure !== undefined) return { ...base, state: 'not-written', summary: failure };
   if (part.state === 'output-error') return { ...base, state: 'failed', summary: part.errorText ?? '' };
   if (part.state !== 'output-available') return { ...base, state: 'running', summary: '' };
   const ok = (part.output as { ok?: unknown } | undefined)?.ok === true;
@@ -77,7 +78,7 @@ function question(part: ToolPart): ChatQuestion | undefined {
  *
  * 思考夹在两次工具调用之间时，工具调用分成前后两组，块的顺序与实际发生的顺序一致。
  */
-function blocksOf(message: UIMessage, isStreaming: boolean): ChatMessageBlock[] {
+function blocksOf(message: UIMessage, isStreaming: boolean, failures: ReadonlyMap<string, string>): ChatMessageBlock[] {
   const blocks: ChatMessageBlock[] = [];
   for (const part of message.parts) {
     const last = blocks.at(-1);
@@ -95,8 +96,9 @@ function blocksOf(message: UIMessage, isStreaming: boolean): ChatMessageBlock[] 
       const asked = question(part);
       if (asked) blocks.push({ kind: 'question', id: part.toolCallId, question: asked });
     } else if (isToolPart(part)) {
-      if (last?.kind === 'tools') last.tools.push(toolCard(part));
-      else blocks.push({ kind: 'tools', id: part.toolCallId, tools: [toolCard(part)] });
+      const card = toolCard(part, failures.get(part.toolCallId));
+      if (last?.kind === 'tools') last.tools.push(card);
+      else blocks.push({ kind: 'tools', id: part.toolCallId, tools: [card] });
     }
   }
   return blocks;
@@ -119,7 +121,7 @@ function textOf(message: UIMessage): string {
     .join('\n\n');
 }
 
-function toItem(message: UIMessage, isStreaming: boolean): ChatMessageItem {
+function toItem(message: UIMessage, isStreaming: boolean, failures: ReadonlyMap<string, string>): ChatMessageItem {
   const item: ChatMessageItem = {
     id: message.id,
     role: message.role === 'user' ? 'user' : 'assistant',
@@ -127,7 +129,7 @@ function toItem(message: UIMessage, isStreaming: boolean): ChatMessageItem {
     isStreaming
   };
   if (item.role === 'user') return item;
-  item.blocks = blocksOf(message, isStreaming);
+  item.blocks = blocksOf(message, isStreaming, failures);
   if (isStreaming) item.activity = activityOf(message);
   return item;
 }
@@ -138,11 +140,15 @@ function toItem(message: UIMessage, isStreaming: boolean): ChatMessageItem {
  *
  * 生成中且助手还没开口时，补一条空的流式助手消息作为「思考中」的占位。
  */
-export function toChatItems(messages: readonly UIMessage[], status: ChatStatus): ChatMessageItem[] {
+export function toChatItems(
+  messages: readonly UIMessage[],
+  status: ChatStatus,
+  failures: ReadonlyMap<string, string> = new Map()
+): ChatMessageItem[] {
   const busy = status === 'submitted' || status === 'streaming';
   const visible = messages.filter(message => message.role !== 'system');
   const items = visible.map((message, index) =>
-    toItem(message, busy && index === visible.length - 1 && message.role === 'assistant')
+    toItem(message, busy && index === visible.length - 1 && message.role === 'assistant', failures)
   );
   if (busy && items.at(-1)?.role !== 'assistant') {
     items.push({
@@ -164,20 +170,35 @@ export function pendingQuestion(messages: readonly UIMessage[]): string | undefi
   return toolParts(last).find(part => toolName(part) === ASK_USER_TOOL && part.state === 'input-available')?.toolCallId;
 }
 
+function archiveQuestion(part: Part): Part {
+  if (!isToolPart(part) || toolName(part) !== ASK_USER_TOOL || part.state !== 'input-available') return part;
+  const asked = question(part);
+  if (!asked) return { type: 'text', text: '' };
+  const options = asked.options.map(({ label, description }) =>
+    description ? `- ${label}（${description}）` : `- ${label}`
+  );
+  return { type: 'text', text: [asked.question, options.join('\n')].filter(Boolean).join('\n\n') };
+}
+
+/** 实例会话已更换，历史里的未答提问和选项只展示文字，避免把新消息当成旧工具的回答。 */
+export function archiveQuestions(messages: UIMessage[]): UIMessage[] {
+  return messages.map(message => ({ ...message, parts: message.parts.map(archiveQuestion) }));
+}
+
 /** 一次需要写入 AI 分支的工具输出。 */
 export interface PendingToolOutput {
   toolCallId: string;
   ops: ModelOp[];
 }
 
-/** 按出现顺序列出带操作、且 `toolCallId` 不在已写入集合里的工具输出。 */
+/** 按出现顺序列出带操作、且尚未处理的工具输出。 */
 export function unappliedToolOutputs(
   messages: readonly UIMessage[],
-  applied: ReadonlySet<string>
+  handled: ReadonlySet<string>
 ): PendingToolOutput[] {
   return messages.flatMap(message =>
     toolParts(message)
-      .filter(part => part.state === 'output-available' && !applied.has(part.toolCallId) && hasModelOps(part.output))
+      .filter(part => part.state === 'output-available' && !handled.has(part.toolCallId) && hasModelOps(part.output))
       .map(part => ({ toolCallId: part.toolCallId, ops: (part.output as { ops: ModelOp[] }).ops }))
   );
 }
