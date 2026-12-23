@@ -21,7 +21,7 @@ pr: null
 
 ## 问题与影响
 
-写明触发条件、用户影响和严重程度依据（级别定义沿用平台仓库的[评审标准](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/.agents/skills/ai-code-review/references/rubric.md)）。只记录有具体证据的问题。
+写明触发条件、用户影响和严重程度依据（级别定义沿用平台仓库的[评审标准](https://github.com/aiao-io/aiao/blob/595bb8c7383fca991c764b31726fa9299261c511/.agents/skills/ai-code-review/references/rubric.md)）。只记录有具体证据的问题。
 
 ## 证据与根因
 
@@ -48,4 +48,4 @@ pr: null
 - 剩余事项：<待确认或待修复的内容>
 
 修复事件补写改动路径、修复前后行为、回归与检查结果：回归转绿且检查通过才写 Fixed，否则状态不变。
-复核与异议按平台根约定「[状态定义](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/CONVENTIONS.md#状态定义)」里 review 的状态转移表改状态；关闭后保留本文件。
+复核与异议按平台根约定「[状态定义](https://github.com/aiao-io/aiao/blob/595bb8c7383fca991c764b31726fa9299261c511/requirements/CONVENTIONS.md#状态定义)」里 review 的状态转移表改状态；关闭后保留本文件。

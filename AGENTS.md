@@ -1,6 +1,6 @@
 # aiao-model-design 产品约定
 
-遵循 [aiao-io/aiao 仓库根的 AGENTS.md](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/AGENTS.md) 的角色、代码哲学与铁律；本文件只补充本产品的目录边界与依赖规则。治理依据是[应用级需求与项目治理办法](requirements/application-governance.md)。
+遵循 [aiao-io/aiao 仓库根的 AGENTS.md](https://github.com/aiao-io/aiao/blob/595bb8c7383fca991c764b31726fa9299261c511/AGENTS.md) 的角色、代码哲学与铁律；本文件只补充本产品的目录边界与依赖规则。治理依据是[应用级需求与项目治理办法](requirements/application-governance.md)。
 
 ## 产品组成
 

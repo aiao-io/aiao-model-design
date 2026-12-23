@@ -4,7 +4,7 @@
 
 | 文件                                                 | 内容                                                                                                                  |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| [rx-platform-stories.json](rx-platform-stories.json) | aiao-io/aiao 的 0.0.30 发布提交 `555ccb5`（tag v0.0.30）里全部平台故事的 `id`、`title`、`path` 与固定提交 GitHub 链接 |
+| [rx-platform-stories.json](rx-platform-stories.json) | aiao-io/aiao 的 0.0.31 发布提交 `595bb8c`（tag v0.0.31）里全部平台故事的 `id`、`title`、`path` 与固定提交 GitHub 链接 |
 
 索引是生成物，不要手改。平台新增或调整了要引用的平台故事时，在 aiao-io/aiao 的本地检出上重新生成：
 

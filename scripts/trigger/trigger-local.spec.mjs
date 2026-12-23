@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -11,7 +13,8 @@ import {
   initializeEnvironment,
   localEnvironment,
   migrateLocalEndpoints,
-  parseDevelopmentCredentials
+  parseDevelopmentCredentials,
+  registryConflict
 } from './trigger-local.mjs';
 
 async function directory(t) {
@@ -69,6 +72,7 @@ test('首次初始化生成本地 Trigger.dev 私有凭据，再次初始化原�
       'REALTIME_STREAMS_S2_ENDPOINT',
       'REDIS_PUBLISH_IP',
       'REGISTRY_PUBLISH_IP',
+      'REGISTRY_PUBLISH_PORT',
       'S2_PUBLISH_IP',
       'S2_PUBLISH_PORT',
       'SESSION_SECRET',
@@ -83,6 +87,9 @@ test('首次初始化生成本地 Trigger.dev 私有凭据，再次初始化原�
   assert.equal(values.S2_PUBLISH_PORT, '8050');
   assert.match(values.REALTIME_STREAMS_S2_ENDPOINT, /^http:\/\/[^/]+:8050\/v1$/);
   assert.notEqual(values.REALTIME_STREAMS_S2_ENDPOINT, 'http://s2/v1');
+  // 避开 macOS 隔空播放接收器默认占用的 5000；推送地址与发布端口必须是同一个。
+  assert.equal(values.REGISTRY_PUBLISH_PORT, '8040');
+  assert.equal(values.DOCKER_REGISTRY_URL, 'localhost:8040');
   assert.equal(await initializeEnvironment(file), 'kept');
   assert.equal(await readFile(file, 'utf8'), first);
 });
@@ -130,6 +137,56 @@ test('本地 Trigger.dev 环境要求全部自托管凭据', async t => {
       .join('\n')}\n`
   );
   await assert.rejects(localEnvironment(file), /CLICKHOUSE_PASSWORD/);
+});
+
+test('自带 registry 的推送地址与发布端口不一致时直接报错，外部 registry 不受约束', async t => {
+  const file = path.join(await directory(t), '.env');
+  await initializeEnvironment(file);
+  const source = await readFile(file, 'utf8');
+  const write = (url, port) =>
+    writeFile(
+      file,
+      source
+        .replace(/^DOCKER_REGISTRY_URL=.*$/m, `DOCKER_REGISTRY_URL=${url}`)
+        .replace(/^REGISTRY_PUBLISH_PORT=.*\n/m, port ? `REGISTRY_PUBLISH_PORT=${port}\n` : '')
+    );
+
+  await write('localhost:5000', '8040');
+  await assert.rejects(localEnvironment(file), /DOCKER_REGISTRY_URL.*localhost:5000.*REGISTRY_PUBLISH_PORT.*8040/);
+  // 加这个变量之前生成的 .env 没有发布端口，compose 按 5000 发布。
+  await write('localhost:5000', '');
+  assert.equal((await localEnvironment(file)).DOCKER_REGISTRY_URL, 'localhost:5000');
+  await write('registry.example.test', '8040');
+  assert.equal((await localEnvironment(file)).DOCKER_REGISTRY_URL, 'registry.example.test');
+});
+
+test('compose 的 registry 发布端口可配置，缺省保持 5000', async () => {
+  const text = await readFile(path.resolve(import.meta.dirname, '../../infra/trigger/webapp-compose.yml'), 'utf8');
+  assert.match(text, /\$\{REGISTRY_PUBLISH_IP:-127\.0\.0\.1\}:\$\{REGISTRY_PUBLISH_PORT:-5000\}:5000/);
+});
+
+test('registry 地址由别的程序应答时说明冲突与改法，由 registry 应答或用外部 registry 时不提示', async t => {
+  const respond = headers =>
+    createServer((_request, response) => {
+      response.writeHead(headers ? 401 : 403, headers);
+      response.end();
+    });
+  const listen = async headers => {
+    const server = respond(headers);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    return `127.0.0.1:${server.address().port}`;
+  };
+
+  const registry = await listen({ 'Docker-Distribution-Api-Version': 'registry/2.0' });
+  assert.equal(await registryConflict({ DOCKER_REGISTRY_URL: registry }), null);
+  const airplay = await listen();
+  const message = await registryConflict({ DOCKER_REGISTRY_URL: airplay });
+  assert.match(message, new RegExp(airplay));
+  assert.match(message, /REGISTRY_PUBLISH_PORT=8040/);
+  assert.match(message, /DOCKER_REGISTRY_URL=localhost:8040/);
+  assert.equal(await registryConflict({ DOCKER_REGISTRY_URL: 'registry.example.test' }), null);
 });
 
 test('Compose 只用 Trigger.dev 自己的两份 compose 文件，并用独立的项目名', () => {

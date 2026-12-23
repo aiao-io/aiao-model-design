@@ -12,11 +12,11 @@ export const PLATFORM_INDEX = path.join(ROOT, 'requirements/external/rx-platform
 
 /**
  * 需求文档里指向平台仓库文件的引用只能钉这些固定提交，按仓库登记（新增登记前先确认该提交在对应仓库上存在）：
- * - `aiao`：aiao-io/aiao 的 0.0.30 发布提交（tag v0.0.30），平台故事镜像索引取自它。
+ * - `aiao`：aiao-io/aiao 的 0.0.31 发布提交（tag v0.0.31），平台故事镜像索引取自它。
  * - `rxdb`：拆仓来源 aiao-io/rxdb 的历史引用——拆仓时的 0.0.29 发布提交，以及对齐需求模板时的 rxdb main。
  */
 export const PLATFORM_COMMITS = {
-  aiao: ['555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996'],
+  aiao: ['595bb8c7383fca991c764b31726fa9299261c511'],
   rxdb: ['3e75ddd35af44a056dc4794555642fde17c15e35', 'bc30421ef23bed54ea596377141a8b91e7f42eb6']
 };
 

@@ -80,4 +80,4 @@ capabilities: [rx:US-301]
 - [PR #20](https://github.com/aiao-io/aiao-model-design/pull/20)
 - [D-03](../../decisions.md#d-03本地模型是真相源)
 - [D-08](../../decisions.md#d-08ai-分支的-fork-记录持久化)
-- 平台能力：[US-301 版本控制](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/stories/collaboration/US-301-version-control.md)
+- 平台能力：[US-301 版本控制](https://github.com/aiao-io/aiao/blob/595bb8c7383fca991c764b31726fa9299261c511/requirements/stories/collaboration/US-301-version-control.md)
