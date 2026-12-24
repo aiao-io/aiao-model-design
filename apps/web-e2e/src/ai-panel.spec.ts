@@ -180,6 +180,32 @@ test.describe('AI 对话面板', () => {
     await expect(panel.locator('[data-role="user-selection"]').getByRole('listitem')).toHaveText(['Article']);
   });
 
+  test('焦点在面板的滚动区里时，Delete 不会要求删除画布上选中的实体，空格用来滚动', async ({ page }) => {
+    const panel = await openPanel(page);
+    await send(panel, '设计一个博客');
+    await expect(panel.getByText('博客模型建好了')).toBeVisible(TURN);
+    await turnDone(panel);
+    await page.getByRole('button', { name: 'Post', exact: true }).click();
+    const thought = panel.getByRole('button', { name: '思考过程' });
+    await thought.click();
+
+    // 内容溢出、里面又没有按钮的滚动区，Chrome 才让它能用 Tab 聚焦；脚本里的思考过程不长，压矮到溢出
+    await page.addStyleTag({ content: '[data-reasoning-text] { max-height: 24px !important; }' });
+    const text = panel.locator('[data-reasoning-text]');
+    await thought.focus();
+    await page.keyboard.press('Tab');
+    await expect(text).toBeFocused();
+
+    await page.keyboard.press('Space');
+    await expect.poll(() => text.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Backspace');
+    // 删除确认是同步打开的；再等一次渲染，免得在它出现之前就通过
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(page.getByRole('dialog', { name: '删除实体' })).toHaveCount(0);
+    await expect(text).toBeFocused();
+  });
+
   test('提问待回答时直接输入回答，卡片标出答案，续轮内容排在卡片之后', async ({ page }) => {
     const panel = await openPanel(page);
     await send(panel, '设计订单');

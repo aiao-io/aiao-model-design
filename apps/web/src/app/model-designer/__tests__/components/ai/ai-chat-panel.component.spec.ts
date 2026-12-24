@@ -132,13 +132,13 @@ describe('AiChatPanelComponent', () => {
       ['空格', { key: ' ', code: 'Space' }],
       ['Delete', { key: 'Delete', code: 'Delete' }],
       ['Backspace', { key: 'Backspace', code: 'Backspace' }]
-    ])('焦点在按钮上按%s不传给设计器：不会切换画布模式，也不会去删画布上选中的实体', (_name, init) => {
-      const { host } = render({ selectedEntities: [order] });
+    ])('焦点在滚动区上按%s不传给设计器：不会切换画布模式，也不会去删画布上选中的实体', (_name, init) => {
+      const { host } = render({ selectedEntities: [order], messages });
       const received: string[] = [];
       const listener = (event: KeyboardEvent) => received.push(event.key);
       document.addEventListener('keydown', listener);
       const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
-      button(host, '不带 Order').dispatchEvent(event);
+      (host.querySelector('lib-ai-message-list > div') as HTMLElement).dispatchEvent(event);
       document.removeEventListener('keydown', listener);
       expect(received).toEqual([]);
       expect(event.defaultPrevented).toBe(false);
