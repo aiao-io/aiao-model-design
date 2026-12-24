@@ -8,18 +8,18 @@
 | -------------- | ---- |
 | ✅ Done        | 11   |
 | 🚧 In Progress | 0    |
-| 👀 In Review   | 0    |
+| 👀 In Review   | 1    |
 | 📝 Backlog     | 0    |
 | 🚫 Blocked     | 0    |
-| **合计**       | 11   |
+| **合计**       | 12   |
 
 ## 进行中（0 条）
 
 无。
 
-## 待评审（0 条）
+## 待评审（1 条）
 
-无。
+- [MODEL-US-107 选中的实体随消息发给智能体](stories/agent/MODEL-US-107-selection-context.md)
 
 ## 按 Epic 索引
 
@@ -34,6 +34,7 @@
 - ✅ [MODEL-US-105 AI 对话面板体验](stories/agent/MODEL-US-105-chat-panel-experience.md)
 - ✅ [MODEL-US-005 移除登录，API 暂不限制访问](stories/platform/MODEL-US-005-remove-login-open-api.md)
 - ✅ [MODEL-US-106 对话提速与思考过程可见](stories/agent/MODEL-US-106-faster-turns-visible-reasoning.md)
+- 👀 [MODEL-US-107 选中的实体随消息发给智能体](stories/agent/MODEL-US-107-selection-context.md)
 
 ### MODEL-EPIC-002 产品工程结构
 

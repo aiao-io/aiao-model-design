@@ -130,6 +130,7 @@
     [noticeDetail]="agent.noticeDetail()"
     [operationState]="agent.operationState()"
     [reviewOutcome]="agent.reviewOutcome()"
+    [selectedEntities]="state.selectedEntities()"
     [sessions]="agent.sessions()"
     [turnError]="agent.turnError()"
     [visible]="aiOpen()"
@@ -144,6 +145,6 @@
     (refreshAgent)="agent.refreshAvailability()"
     (retryRequest)="agent.retry()"
     (selectSession)="agent.selectSession($event)"
-    (sendMessage)="agent.send($event)"
+    (sendMessage)="agent.send($event.text, $event.entityIds)"
   />
 </ng-template>

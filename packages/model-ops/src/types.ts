@@ -82,6 +82,16 @@ export interface ModelSnapshot {
   entities: SnapshotEntity[];
 }
 
+/** 浏览器每轮随消息发给智能体的数据。 */
+export interface AgentTurnData {
+  /** 发送那一刻的模型 */
+  model: ModelSnapshot;
+  /** 上一轮之后用户手动修改的逐行说明 */
+  edits: string[];
+  /** 用户发送时选中的实体的 ID；没有选中时省略。名称等内容一律从 `model` 里取 */
+  selection?: string[];
+}
+
 /** 实体上可修改的字段。 */
 export type EntityChanges = Partial<Pick<SnapshotEntity, 'name' | 'displayName' | 'entityNamespace'>>;
 

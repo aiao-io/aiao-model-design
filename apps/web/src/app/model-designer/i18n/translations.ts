@@ -239,6 +239,9 @@ export interface ModelDesignerTranslations {
     send: string;
     inputPlaceholder: string;
     answerPlaceholder: string;
+    /** 随消息发送的实体；`{name}` 为实体名 */
+    contextEntities: string;
+    removeContextEntity: string;
     inputHint: string;
     generatingHint: string;
     answerHint: string;
@@ -538,6 +541,8 @@ export const DEFAULT_TRANSLATIONS: ModelDesignerTranslations = {
     send: 'Send',
     inputPlaceholder: 'Describe the data model you want…',
     answerPlaceholder: 'Type your answer…',
+    contextEntities: 'Entities sent with the message',
+    removeContextEntity: 'Leave out {name}',
     inputHint: 'Enter to send, Shift+Enter for a new line',
     generatingHint: 'The AI is replying — you can draft your next message',
     answerHint: 'Pick an option above or type your own answer',

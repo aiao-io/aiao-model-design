@@ -1,13 +1,22 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
+import type { ChatEntityRef } from '../../../components/ai/ai-chat.types';
 import { AiComposerComponent } from '../../../components/ai/ai-composer.component';
 import { MODEL_DESIGNER_TRANSLATIONS } from '../../../i18n/translations';
 import { ZH_TRANSLATIONS } from '../../../i18n/zh';
 
 const ai = ZH_TRANSLATIONS.ai;
 
-function render(inputs: { busy?: boolean; aborting?: boolean; disabled?: boolean; awaitingAnswer?: boolean } = {}) {
+interface Inputs {
+  busy?: boolean;
+  aborting?: boolean;
+  disabled?: boolean;
+  awaitingAnswer?: boolean;
+  entities?: ChatEntityRef[];
+}
+
+function render(inputs: Inputs = {}) {
   TestBed.configureTestingModule({
     imports: [AiComposerComponent],
     providers: [{ provide: MODEL_DESIGNER_TRANSLATIONS, useValue: signal(ZH_TRANSLATIONS) }]
@@ -17,6 +26,7 @@ function render(inputs: { busy?: boolean; aborting?: boolean; disabled?: boolean
   fixture.componentRef.setInput('aborting', inputs.aborting ?? false);
   fixture.componentRef.setInput('disabled', inputs.disabled ?? false);
   fixture.componentRef.setInput('awaitingAnswer', inputs.awaitingAnswer ?? false);
+  fixture.componentRef.setInput('entities', inputs.entities ?? []);
   fixture.componentRef.setInput('placeholder', '描述你想要的数据模型…');
   fixture.detectChanges();
   document.body.append(fixture.nativeElement);
@@ -41,6 +51,56 @@ function render(inputs: { busy?: boolean; aborting?: boolean; disabled?: boolean
 }
 
 describe('AiComposerComponent', () => {
+  it('没有选中的实体时不显示这一栏', () => {
+    expect(render().host.querySelector('[data-testid="ai-context"]')).toBeNull();
+  });
+
+  it('列出随消息发送的实体，名称按原文显示，去掉按钮写明是哪一个', () => {
+    const { host } = render({
+      entities: [
+        { id: 'e1', name: 'Order' },
+        { id: 'e2', name: '<b>Customer</b>' }
+      ]
+    });
+    const context = host.querySelector('[data-testid="ai-context"]') as HTMLElement;
+    expect(context.getAttribute('aria-label')).toBe(ai.contextEntities);
+    expect([...context.querySelectorAll('li')].map(item => item.textContent?.trim())).toEqual([
+      'Order',
+      '<b>Customer</b>'
+    ]);
+    const buttons = [...context.querySelectorAll('button')];
+    expect(buttons.map(item => item.getAttribute('aria-label'))).toEqual(['不带 Order', '不带 <b>Customer</b>']);
+    expect(buttons.every(item => item.type === 'button')).toBe(true);
+  });
+
+  it('逐个去掉后焦点移到下一个，全部去掉后回到输入框', async () => {
+    const entities = [
+      { id: 'e1', name: 'Order' },
+      { id: 'e2', name: 'Customer' }
+    ];
+    const { host, fixture, textarea } = render({ entities });
+    const removed: string[] = [];
+    fixture.componentInstance.removeEntity.subscribe(id => {
+      removed.push(id);
+      fixture.componentRef.setInput(
+        'entities',
+        entities.filter(entity => !removed.includes(entity.id))
+      );
+    });
+    const first = () => host.querySelector('[data-testid="ai-context"] button') as HTMLButtonElement;
+
+    first().click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('不带 Customer');
+
+    first().click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(removed).toEqual(['e1', 'e2']);
+    expect(document.activeElement).toBe(textarea);
+  });
+
   it('Enter 发送去掉首尾空白的文字并清空，焦点留在输入框', () => {
     const { textarea, sent, type, enter, fixture } = render();
     textarea.focus();

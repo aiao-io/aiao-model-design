@@ -13,6 +13,13 @@ describe('agentClientData', () => {
     expect(agentClientData.safeParse({}).success).toBe(false);
   });
 
+  it('选中的实体是一组 ID，可以不带：没有选中，或网页还是旧版本', () => {
+    const data = { model: sampleShop(), edits: [] };
+    expect(agentClientData.parse({ ...data, selection: ['e-order'] })).toEqual({ ...data, selection: ['e-order'] });
+    expect(agentClientData.parse(data)).toEqual(data);
+    expect(agentClientData.safeParse({ ...data, selection: [{ name: 'Order' }] }).success).toBe(false);
+  });
+
   it('真正开始一轮时必须有快照', () => {
     expect(() => requireClientData(undefined)).toThrow(/本轮缺少模型快照/);
     const data = { model: sampleShop(), edits: ['x'] };

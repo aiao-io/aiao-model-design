@@ -1,4 +1,5 @@
 import {
+  type AgentTurnData,
   type ModelSnapshot,
   ON_DELETE_ACTIONS,
   PROPERTY_TYPES,
@@ -40,10 +41,14 @@ const entitySchema: z.ZodType<SnapshotEntity> = z.object({
 
 const snapshotSchema: z.ZodType<ModelSnapshot> = z.object({ entities: z.array(entitySchema) });
 
-const clientDataSchema = z.object({ model: snapshotSchema, edits: z.array(z.string()) });
+const clientDataSchema: z.ZodType<AgentTurnData> = z.object({
+  model: snapshotSchema,
+  edits: z.array(z.string()),
+  selection: z.array(z.string()).optional()
+});
 
 /**
- * 浏览器每轮随消息元数据发送的数据：当前模型快照，以及上一轮之后用户手动修改的逐行说明。
+ * 浏览器每轮随消息元数据发送的数据：当前模型快照、上一轮之后用户手动修改的逐行说明，以及发送时选中的实体。
  *
  * Worker 创建会话时触发的预热 run 不带它（SDK 在预热时也会按 schema 解析），所以整体可缺省；
  * 真正开始一轮时由 {@link requireClientData} 要求必须有。
@@ -52,7 +57,7 @@ const clientDataSchema = z.object({ model: snapshotSchema, edits: z.array(z.stri
 export const agentClientData = clientDataSchema.optional();
 
 /** 浏览器每轮发送的数据。 */
-export type AgentClientData = z.infer<typeof clientDataSchema>;
+export type AgentClientData = AgentTurnData;
 
 /** 每一轮都必须带快照；缺少时说明浏览器端出了错，直接中止本轮。 */
 export function requireClientData(value: AgentClientData | undefined): AgentClientData {

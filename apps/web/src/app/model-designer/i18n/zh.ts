@@ -232,6 +232,8 @@ export const ZH_TRANSLATIONS: ModelDesignerTranslations = {
     send: '发送',
     inputPlaceholder: '描述你想要的数据模型…',
     answerPlaceholder: '输入你的回答…',
+    contextEntities: '随消息发送的实体',
+    removeContextEntity: '不带 {name}',
     inputHint: 'Enter 发送，Shift+Enter 换行',
     generatingHint: 'AI 正在回复，可以先写下一条',
     answerHint: '选择上面的选项，或直接输入回答',

@@ -171,6 +171,16 @@ Chromium 使用独立的空白浏览器数据目录打开线上设计器，不�
 
 复测中另外看到的两点，都与本次改动无关：带 12/15 快照（已有 `Customer`）发同一句话时，模型改为先用 ask_user 问「用户」和 `Customer` 的关系，符合提示词对需求分叉的要求；那一轮 DeepSeek 第一次给 ask_user 的参数 JSON 末尾多了 `]}`，SDK 把解析错误还给模型，模型下一步重发成功。
 
+## 选中的实体作为上下文
+
+| 故事与 AC            | 验证层级                   | 入口                                                                                                                                                                                                                                                     | 当前结论                                                                     |
+| -------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| MODEL-US-107 #1～#3  | 组件（真实渲染）           | [ai-chat-panel.component.spec.ts](../apps/web/src/app/model-designer/__tests__/components/ai/ai-chat-panel.component.spec.ts)、[ai-composer.component.spec.ts](../apps/web/src/app/model-designer/__tests__/components/ai/ai-composer.component.spec.ts) | 通过：显示、逐个去掉、焦点去向；空格、Delete、Backspace 不传给画布           |
+| MODEL-US-107 #4～#6  | 假传输 / 纯函数            | [agent-conversation.service.spec.ts](../apps/web/src/app/model-designer/__tests__/services/agent-conversation.service.spec.ts)、[selection.spec.ts](../packages/model-ops/src/selection.spec.ts)                                                         | 通过：只发仍在模型里的 ID、没有选中时数据不变、重试与回答沿用原消息          |
+| MODEL-US-107 #8、#9  | Node 测试（mockChatAgent） | [chat.spec.ts](../apps/agent/src/chat.spec.ts)、[readback.spec.ts](../apps/agent/src/readback.spec.ts)、[outline.spec.ts](../packages/model-ops/src/outline.spec.ts)、[inline-text.spec.ts](../packages/model-ops/src/inline-text.spec.ts)               | 通过：名称取自本轮快照；换行与结束标签写进名称、显示名等字段后，块的结构不变 |
+| MODEL-US-107 #7、#10 | Chromium + 脚本化智能体    | [ai-panel.spec.ts](../apps/web-e2e/src/ai-panel.spec.ts)：`pnpm nx run aiao-model-design-web-e2e:e2e`                                                                                                                                                    | 通过：键盘去掉、改名后发送、刷新后对话记录仍标出                             |
+| MODEL-US-107 #11     | 线上 + 真实 DeepSeek       | 部署智能体与网页后，在设计器里选中实体发送                                                                                                                                                                                                               | 未验证：还没有部署                                                           |
+
 ## 隐藏生成代码入口
 
 2026-12-16，按 [D-14](decisions.md#d-14生成代码入口暂时隐藏) 去掉工具栏上「生成代码」的两个入口，代码生成本身保留；代码在 `next` 分支的 `c23373e`。

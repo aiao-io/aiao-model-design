@@ -17,6 +17,19 @@ export interface ChatQuestion {
   answer?: string;
 }
 
+/** 随消息发送的一个实体；名称只用来显示，发送时认 ID */
+export interface ChatEntityRef {
+  id: string;
+  name: string;
+}
+
+/** 用户发出的一条消息 */
+export interface ChatSendRequest {
+  text: string;
+  /** 随消息发送的实体的 ID；没有选中或都去掉时为空 */
+  entityIds: string[];
+}
+
 /** 用户对提问的回答 */
 export interface ChatAnswer {
   toolCallId: string;
@@ -43,6 +56,8 @@ export interface ChatMessageItem {
   content: string;
   createdAt?: string;
   isStreaming?: boolean;
+  /** 用户消息发送时选中的实体，名称是当时的名称；没有选中时不带 */
+  selection?: ChatEntityRef[];
   /** 助手消息按发生顺序的内容块；旧会话没有，按 `content` 显示 */
   blocks?: ChatMessageBlock[];
   /** 流式消息此刻在做什么；正文或思考正在输出时为空（内容块本身就在更新） */

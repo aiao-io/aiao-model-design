@@ -7,6 +7,7 @@
  */
 export { applyOps } from './apply';
 export { describeChanges, diffSnapshots, type FieldChange, type ModelChange } from './diff';
+export { inlineText } from './inline-text';
 export {
   ENTITY_NAME_PATTERN,
   PROPERTY_NAME_PATTERN,
@@ -15,12 +16,14 @@ export {
   fieldNameProblem
 } from './naming';
 export { outlineModel } from './outline';
+export { selectedEntities } from './selection';
 export { hasModelOps, type ModelToolOutput } from './tool-output';
 export {
   INVERSE_KIND,
   ON_DELETE_ACTIONS,
   PROPERTY_TYPES,
   RELATION_KINDS,
+  type AgentTurnData,
   type ApplyOpsResult,
   type EntityChanges,
   type ModelOp,

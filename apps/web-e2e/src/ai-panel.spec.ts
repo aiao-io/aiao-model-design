@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
- * AI 对话面板（MODEL-US-105），以及思考过程的显示（MODEL-US-106）。
+ * AI 对话面板（MODEL-US-105），思考过程的显示（MODEL-US-106），以及选中的实体随消息发送（MODEL-US-107）。
  *
  * 跑在 `build-agent-fixture` 构建上：网关与会话传输换成了脚本化智能体（`src/e2e-fixture/`），
  * 按消息里的关键词回放预先写好的回复，工具产出照常写进本地 AiaoRx 的 AI 分支。
@@ -126,6 +126,58 @@ test.describe('AI 对话面板', () => {
     await expect(page.getByText('无实体，点击右上角添加')).toBeVisible();
     await toggle.click();
     await expect(menu.getByText('不能创建')).toHaveCount(0);
+  });
+
+  test('选中的实体随消息发给智能体：可以用键盘去掉，改名后发新名称，对话记录里看得到', async ({ page }) => {
+    const panel = await openPanel(page);
+    const input = panel.locator('textarea');
+    const context = panel.getByRole('list', { name: '随消息发送的实体' }).and(page.getByTestId('ai-context'));
+    const entity = (name: string) => page.getByRole('button', { name, exact: true });
+    await send(panel, '设计一个博客');
+    await expect(panel.getByText('博客模型建好了')).toBeVisible(TURN);
+    await turnDone(panel);
+    await expect(context).toHaveCount(0);
+
+    // 去掉按钮能用键盘操作，这些键不会作用到画布上：实体还在，也还选中着
+    await entity('Comment').click();
+    await expect(context.getByRole('listitem')).toHaveText(['Comment']);
+    await input.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(panel.getByRole('button', { name: '不带 Comment' })).toBeFocused();
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Space');
+    await expect(context).toHaveCount(0);
+    await expect(input).toBeFocused();
+    await expect(entity('Comment')).toHaveClass(/menu-active/);
+    await send(panel, '说明一下');
+    await expect(panel.locator('[data-role="assistant"]').last()).toContainText('当前模型有 3 个实体', TURN);
+    await turnDone(panel);
+
+    // 换选另一个实体再改名：标签跟着变，智能体收到的是它，名称是新的
+    await entity('Post').click();
+    await expect(context.getByRole('listitem')).toHaveText(['Post']);
+    const row = page.getByTestId('navigator-entity-row').filter({ hasText: 'Post' });
+    await row.hover();
+    await row.getByTestId('navigator-entity-rename').click();
+    await page.getByTestId('navigator-entity-rename-input').fill('Article');
+    await page.getByTestId('navigator-entity-rename-input').press('Enter');
+    await expect(context.getByRole('listitem')).toHaveText(['Article']);
+    await send(panel, '说明一下这个实体');
+    const reply = panel.locator('[data-role="assistant"]').last();
+    await expect(reply).toContainText('选中了 1 个实体', TURN);
+    await expect(reply.locator('strong')).toHaveText(['Article']);
+    await turnDone(panel);
+
+    // 刷新后从对话记录打开：只有带了实体的那条消息标出它
+    await page.reload();
+    await page.getByTestId('toolbar-ai').click();
+    await panel
+      .getByRole('region', { name: '最近对话' })
+      .getByRole('button', { name: /设计一个博客/ })
+      .click();
+    await expect(panel.locator('[data-role="user"]')).toHaveCount(3);
+    await expect(panel.locator('[data-role="user-selection"]')).toHaveCount(1);
+    await expect(panel.locator('[data-role="user-selection"]').getByRole('listitem')).toHaveText(['Article']);
   });
 
   test('提问待回答时直接输入回答，卡片标出答案，续轮内容排在卡片之后', async ({ page }) => {
