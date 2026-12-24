@@ -463,8 +463,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/model-ops
       '@trigger.dev/sdk':
-        specifier: 4.9.9
-        version: 4.9.9(@ai-sdk/otel@1.0.207(ai@7.1.16(zod@4.6.7)))(ai@7.1.16(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)
+        specifier: 4.9.10
+        version: 4.9.10(@ai-sdk/otel@1.0.207(ai@7.1.16(zod@4.6.7)))(ai@7.1.16(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)
       ai:
         specifier: 7.1.16
         version: 7.1.16(zod@4.6.7)
@@ -476,11 +476,11 @@ importers:
         specifier: 4.0.43
         version: 4.0.43
       '@trigger.dev/build':
-        specifier: 4.9.9
-        version: 4.9.9(magicast@0.3.5)(supports-color@10.2.2)(typescript@6.0.3(patch_hash=ef3c2292deb88eb14130359d5acc1febc0226af46b7b945db6c7250c6cb4efbb))(zod@4.6.7)
+        specifier: 4.9.10
+        version: 4.9.10(magicast@0.3.5)(supports-color@10.2.2)(typescript@6.0.3(patch_hash=ef3c2292deb88eb14130359d5acc1febc0226af46b7b945db6c7250c6cb4efbb))(zod@4.6.7)
       trigger.dev:
-        specifier: 4.9.9
-        version: 4.9.9(rxjs@7.8.2)(typescript@6.0.3(patch_hash=ef3c2292deb88eb14130359d5acc1febc0226af46b7b945db6c7250c6cb4efbb))
+        specifier: 4.9.10
+        version: 4.9.10(rxjs@7.8.2)(typescript@6.0.3(patch_hash=ef3c2292deb88eb14130359d5acc1febc0226af46b7b945db6c7250c6cb4efbb))
 
   apps/api:
     devDependencies:
@@ -500,8 +500,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/model-ops
       '@trigger.dev/sdk':
-        specifier: 4.9.9
-        version: 4.9.9(@ai-sdk/otel@1.0.207(ai@7.1.16(zod@4.6.7)))(ai@7.1.16(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)
+        specifier: 4.9.10
+        version: 4.9.10(@ai-sdk/otel@1.0.207(ai@7.1.16(zod@4.6.7)))(ai@7.1.16(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)
       ai:
         specifier: 7.1.16
         version: 7.1.16(zod@4.6.7)
@@ -926,7 +926,7 @@ packages:
   '@antv/x6-angular-shape@3.0.1':
     resolution: {integrity: sha512-Xm1BrjZkBAJFLKf/tbDXniV2vlyTXnvu5/L2evGgpnwWjxsuH7cRrttzZBQ1kb3qDxxkH/NDzPbPwEvyYt/yVg==}
     peerDependencies:
-      '@angular/core': 22.3.3
+      '@angular/core': '>= 14'
       '@antv/x6': ^3.x
 
   '@antv/x6@3.1.8':
@@ -2823,7 +2823,7 @@ packages:
       '@nx/eslint': 24.1.1
       typescript: 6.0.3
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
-      vitest: 4.1.11
+      vitest: ^3.0.0 || ^4.0.0 || ^5.0.0
     peerDependenciesMeta:
       '@nx/eslint':
         optional: true
@@ -4069,8 +4069,8 @@ packages:
   '@tailwindcss/postcss@4.3.5':
     resolution: {integrity: sha512-FAV37Tlx9wBiT/hkfgVD0Q6CWsP2oUX3lf28nrfjW8+ksILjnpuFulUqWDfNR4/ZiEHHDRBX8DUTzD1Rys687A==}
 
-  '@trigger.dev/build@4.9.9':
-    resolution: {integrity: sha512-SEdnLqpgh2nzxB3Zvz7CNqYxqejkwXojy6Hsr0qpuTgyTmsKR6Ul7tedd4fh4PxAoyonk4U5sXxM7COAmEdqlA==}
+  '@trigger.dev/build@4.9.10':
+    resolution: {integrity: sha512-Nh2l8LODePUy0OD8me0+CGocYcUAZdyHSrx2R1LA7ij/GKg7hz4+mo/1I16h6F4cgHC4YHHlMGrApZIrlDpZxA==}
     engines: {node: '>=18.20.0'}
     peerDependencies:
       '@typescript/typescript6': ^6.0.0
@@ -4081,14 +4081,14 @@ packages:
       typescript:
         optional: true
 
-  '@trigger.dev/core@4.9.9':
-    resolution: {integrity: sha512-WR8W7BsPfd4VWhhs+kvdyqaNK/QjRvkd8QMXn7FQwPR/L4DquWC8WaaShNQ19E4g5qeribq04ma4u8dZy5ERwQ==}
+  '@trigger.dev/core@4.9.10':
+    resolution: {integrity: sha512-38eBy8imYfhA2ft7pPEgLoL4C96FyzeBbRfMWa6vD2nhbRc20j9PTQzk9NL/OcK3UlVlVdjYuZYemQ40clCd9w==}
     engines: {node: '>=18.20.0'}
     peerDependencies:
       zod: ^3.25.56 || ^4.0.0
 
-  '@trigger.dev/schema-to-json@4.9.9':
-    resolution: {integrity: sha512-nYFr2FolG1NaSufBZ6PHpWd+6pY1rHCljJc8kDiTkxfLBLrHUMffBIkbfM/r2hvuw1rafe+/mfFhaugFYq11mQ==}
+  '@trigger.dev/schema-to-json@4.9.10':
+    resolution: {integrity: sha512-+VyYuEpko3RBdL6c//0ZH9xmg4TH7gxmMDMUfxssd2rMo7wh3nWQerPLUxkxWOr829Wy7aiDv3hjl91jBTbxag==}
     engines: {node: '>=18.20.0'}
     peerDependencies:
       '@sinclair/typebox': '>=0.34.30'
@@ -4109,8 +4109,8 @@ packages:
       valibot:
         optional: true
 
-  '@trigger.dev/sdk@4.9.9':
-    resolution: {integrity: sha512-DqdTnEVqaDhbTxAoKJCUW7Ep7QkBrUwkoXYAJ6OokCn05X5eVJ/GrnesRIw5KQFvIF1MnSltlQsRvumDlWpdAw==}
+  '@trigger.dev/sdk@4.9.10':
+    resolution: {integrity: sha512-OqU8vp6MD6zGrORZKqJLkrzpwHiBvV60c0K5fHpL57EjYChjj2gtpnVIXVdKdFrDviuynA7KaamBTruo4UFszw==}
     engines: {node: '>=18.20.0'}
     peerDependencies:
       '@ai-sdk/otel': '>=1.0.0-0 <2'
@@ -5990,8 +5990,8 @@ packages:
     resolution: {integrity: sha512-YxCNEXHUz2IzAZIlxU4CkD55ljMjOlm3/am4eqadX/qkFszyGDzZwtbWOP1wj6vlbn/BNL4RhJeXbusLz96ajg==}
     deprecated: Package deprecated. Please use @lucide/angular instead.
     peerDependencies:
-      '@angular/common': 22.3.3
-      '@angular/core': 22.3.3
+      '@angular/common': 13.x - 21.x
+      '@angular/core': 13.x - 21.x
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
@@ -6129,8 +6129,8 @@ packages:
     resolution: {integrity: sha512-QaJUdKvBQnuxqbRtOdMrh+nRj9fL/pA//glNjHytnUsshGbxEt4MUgHzGIY9WVArXe0dVSgHuQ5wq9IhKXoT4w==}
     engines: {node: '>=18'}
     peerDependencies:
-      '@angular/common': 22.3.3
-      '@angular/core': 22.3.3
+      '@angular/common': '>=19.0.0'
+      '@angular/core': '>=19.0.0'
       '@use-gesture/vanilla': ^10.0.0
       rxjs: ^6.0.0 || ^7.0.0
     peerDependenciesMeta:
@@ -7139,8 +7139,8 @@ packages:
   tr46@0.0.3:
     resolution: {integrity: sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==}
 
-  trigger.dev@4.9.9:
-    resolution: {integrity: sha512-dv35Omsk+to+mzXpS0zLyWYOgWLCsEIkFCj0gzR2JQAD+iJlF8EYKb6qu//4jMTVx8m4uoM7ppxnJe8y+ufqgg==}
+  trigger.dev@4.9.10:
+    resolution: {integrity: sha512-8p5OfknYsJMLOJXD4zdQD6xbp+mYyIwS0gd+ufJuuP1AsJ7Vqf3+rWK9aZIJ/KrwuCyIr3aELJw9qyydFWnllw==}
     engines: {node: '>=22.22.0'}
     hasBin: true
 
@@ -11094,10 +11094,10 @@ snapshots:
       postcss: 8.5.35
       tailwindcss: 4.3.5
 
-  '@trigger.dev/build@4.9.9(magicast@0.3.5)(supports-color@10.2.2)(typescript@6.0.3(patch_hash=ef3c2292deb88eb14130359d5acc1febc0226af46b7b945db6c7250c6cb4efbb))(zod@4.6.7)':
+  '@trigger.dev/build@4.9.10(magicast@0.3.5)(supports-color@10.2.2)(typescript@6.0.3(patch_hash=ef3c2292deb88eb14130359d5acc1febc0226af46b7b945db6c7250c6cb4efbb))(zod@4.6.7)':
     dependencies:
       '@prisma/config': 6.19.3(magicast@0.3.5)
-      '@trigger.dev/core': 4.9.9(supports-color@10.2.2)(zod@4.6.7)
+      '@trigger.dev/core': 4.9.10(supports-color@10.2.2)(zod@4.6.7)
       mlly: 1.8.2
       pkg-types: 1.3.1
       tinyglobby: 0.2.17
@@ -11111,7 +11111,7 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@trigger.dev/core@4.9.9(supports-color@10.2.2)(zod@4.6.7)':
+  '@trigger.dev/core@4.9.10(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
       '@bugsnag/cuid': 3.2.2
       '@electric-sql/client': 1.3.0
@@ -11149,10 +11149,10 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@trigger.dev/schema-to-json@4.9.9(supports-color@10.2.2)(zod@4.6.7)':
+  '@trigger.dev/schema-to-json@4.9.10(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
       '@sodaru/yup-to-json-schema': 2.0.1
-      '@trigger.dev/core': 4.9.9(supports-color@10.2.2)(zod@4.6.7)
+      '@trigger.dev/core': 4.9.10(supports-color@10.2.2)(zod@4.6.7)
       effect: 3.22.4
       zod: 4.6.7
       zod-to-json-schema: 3.25.2(zod@4.6.7)
@@ -11161,11 +11161,11 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@trigger.dev/sdk@4.9.9(@ai-sdk/otel@1.0.207(ai@7.1.16(zod@4.6.7)))(ai@7.1.16(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)':
+  '@trigger.dev/sdk@4.9.10(@ai-sdk/otel@1.0.207(ai@7.1.16(zod@4.6.7)))(ai@7.1.16(zod@4.6.7))(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/semantic-conventions': 1.41.1
-      '@trigger.dev/core': 4.9.9(supports-color@10.2.2)(zod@4.6.7)
+      '@trigger.dev/core': 4.9.10(supports-color@10.2.2)(zod@4.6.7)
       uncrypto: 0.1.3
       zod: 4.6.7
     optionalDependencies:
@@ -14449,7 +14449,7 @@ snapshots:
 
   tr46@0.0.3: {}
 
-  trigger.dev@4.9.9(rxjs@7.8.2)(typescript@6.0.3(patch_hash=ef3c2292deb88eb14130359d5acc1febc0226af46b7b945db6c7250c6cb4efbb)):
+  trigger.dev@4.9.10(rxjs@7.8.2)(typescript@6.0.3(patch_hash=ef3c2292deb88eb14130359d5acc1febc0226af46b7b945db6c7250c6cb4efbb)):
     dependencies:
       '@babel/parser': 7.29.19
       '@clack/prompts': 0.11.0
@@ -14459,9 +14459,9 @@ snapshots:
       '@opentelemetry/api-logs': 0.219.0
       '@opentelemetry/instrumentation': 0.219.0(@opentelemetry/api@1.9.1)(supports-color@10.2.2)
       '@s2-dev/streamstore': 0.25.1(supports-color@10.2.2)
-      '@trigger.dev/build': 4.9.9(magicast@0.3.5)(supports-color@10.2.2)(typescript@6.0.3(patch_hash=ef3c2292deb88eb14130359d5acc1febc0226af46b7b945db6c7250c6cb4efbb))(zod@4.6.7)
-      '@trigger.dev/core': 4.9.9(supports-color@10.2.2)(zod@4.6.7)
-      '@trigger.dev/schema-to-json': 4.9.9(supports-color@10.2.2)(zod@4.6.7)
+      '@trigger.dev/build': 4.9.10(magicast@0.3.5)(supports-color@10.2.2)(typescript@6.0.3(patch_hash=ef3c2292deb88eb14130359d5acc1febc0226af46b7b945db6c7250c6cb4efbb))(zod@4.6.7)
+      '@trigger.dev/core': 4.9.10(supports-color@10.2.2)(zod@4.6.7)
+      '@trigger.dev/schema-to-json': 4.9.10(supports-color@10.2.2)(zod@4.6.7)
       ansi-escapes: 7.3.0
       braces: 3.0.3
       c12: 3.3.4(magicast@0.3.5)

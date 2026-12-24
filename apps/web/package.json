@@ -6,7 +6,7 @@
   "dependencies": {
     "@ai-sdk/angular": "3.0.206",
     "@aiao-model-design/model-ops": "workspace:*",
-    "@trigger.dev/sdk": "4.9.9",
+    "@trigger.dev/sdk": "4.9.10",
     "ai": "7.1.16"
   }
 }
