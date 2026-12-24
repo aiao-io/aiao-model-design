@@ -16,9 +16,11 @@ import type { RelationKind as DesignRelationKind } from '../constants';
 import type { GeneratedFile, GenerateResult } from '../interfaces/designer.interface';
 import type { DesignEntity, DesignIndex, DesignProperty, DesignRelation } from '../models/index.js';
 import {
+  isForeignKeyNullable,
   parseDefaultValue,
   toEntityName,
   toMemberName,
+  toNamespace,
   toOnDeleteAction,
   toOnUpdateAction
 } from '../utils/design-metadata';
@@ -50,7 +52,7 @@ export class CodeGeneratorService {
     childPropertiesMap?: Map<string, DesignProperty[]>
   ): EntityMetadataOptions {
     const name = toEntityName(entity.name);
-    const namespace = entity.entityNamespace ? this.#toLowerCase(entity.entityNamespace) : undefined;
+    const namespace = toNamespace(entity.entityNamespace);
     return {
       name,
       tableName: entity.tableName ?? undefined,
@@ -96,7 +98,7 @@ export class CodeGeneratorService {
     return {
       entities: entities.map(entity => ({
         name: toEntityName(entity.name),
-        ...(entity.entityNamespace ? { namespace: this.#toLowerCase(entity.entityNamespace) } : {}),
+        ...(entity.entityNamespace ? { namespace: toNamespace(entity.entityNamespace) } : {}),
         ...(entity.tableName ? { tableName: entity.tableName } : {}),
         properties: (propertiesMap.get(entity.id) ?? []).map(property => ({
           name: toMemberName(property.name),
@@ -236,8 +238,9 @@ export class CodeGeneratorService {
       kind: RelationKind[r.relationKind as DesignRelationKind],
       mappedEntity: targetEntity ? toEntityName(targetEntity.name) : ('' as Capitalize<string>),
       mappedProperty: inverse ? toMemberName(inverse.name) : undefined,
-      mappedNamespace: this.#toLowerCase(targetEntity?.entityNamespace || NAMESPACE_PUBLIC),
+      mappedNamespace: toNamespace(targetEntity?.entityNamespace) ?? NAMESPACE_PUBLIC,
       columnName: r.columnName ?? undefined,
+      nullable: isForeignKeyNullable(r) || undefined,
       onDelete: toOnDeleteAction(r.onDeleteAction),
       onUpdate: toOnUpdateAction(r.onUpdateAction)
     };
@@ -256,9 +259,5 @@ export class CodeGeneratorService {
       properties: propNames,
       unique: i.isUnique || undefined
     };
-  }
-
-  #toLowerCase(str: string): Lowercase<string> {
-    return str.toLowerCase() as Lowercase<string>;
   }
 }

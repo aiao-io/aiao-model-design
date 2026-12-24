@@ -1,7 +1,16 @@
 /**
  * Design 快照 → SqlSchema
  */
-import { toEntityName, toMemberName, toOnDeleteAction, toOnUpdateAction } from '../utils/design-metadata';
+import {
+  hasForeignKey,
+  isForeignKeyNullable,
+  toEntityName,
+  toMemberName,
+  toNamespace,
+  toOnDeleteAction,
+  toOnUpdateAction,
+  toUniqueIndexName
+} from '../utils/design-metadata';
 import { defaultValueToSql } from './default-value';
 import { mapPropertyTypeToPg } from './property-type-map';
 import { quoteIdent } from './quote';
@@ -36,6 +45,14 @@ export function resolveTableName(entity: DesignSqlInputEntity): string {
 }
 
 /**
+ * 解析 schema：与运行时一样用实体的命名空间；`public` 不写出来
+ */
+function resolveSchema(entity: DesignSqlInputEntity): string | undefined {
+  const namespace = toNamespace(entity.entityNamespace);
+  return namespace === 'public' ? undefined : namespace;
+}
+
+/**
  * 解析物理列名：优先 columnName，否则与运行时一样用属性名
  */
 export function resolveColumnName(property: DesignSqlInputProperty): string {
@@ -51,18 +68,27 @@ function resolveForeignKeyColumn(relation: DesignSqlInputRelation): string {
   return relation.columnName?.trim() || `${toMemberName(relation.name)}Id`;
 }
 
+/** 关系，以及它的外键列能不能为空 */
+interface ForeignKeyRelation {
+  relation: DesignSqlInputRelation;
+  nullable: boolean;
+}
+
 /**
- * 实体自己的关系，加上树实体从基类继承的 `parent`（`parentId` 列，删除父节点时连同子节点一起删）
+ * 实体自己的外键关系，加上树实体从基类继承的 `parent`（`parentId` 列，根节点为空，删除父节点时连同子节点一起删）
  *
  * 自己也定义了 `parent` 时用自己的，与运行时一致。
  */
-function relationsOf(
+function foreignKeyRelationsOf(
   entity: DesignSqlInputEntity,
   relations: readonly DesignSqlInputRelation[]
-): readonly DesignSqlInputRelation[] {
+): ForeignKeyRelation[] {
   const own = relations.filter(relation => relation.designEntityId === entity.id);
+  const foreignKeys = own
+    .filter(relation => hasForeignKey(relation.relationKind))
+    .map(relation => ({ relation, nullable: isForeignKeyNullable(relation) }));
   if (entity.extendsBase !== 'TreeEntityBase' || own.some(relation => toMemberName(relation.name) === 'parent')) {
-    return own;
+    return foreignKeys;
   }
   const parent: DesignSqlInputRelation = {
     id: `${entity.id}:parent`,
@@ -72,15 +98,11 @@ function relationsOf(
     mappedEntityId: entity.id,
     onDeleteAction: 'CASCADE'
   };
-  return [parent, ...own];
+  return [{ relation: parent, nullable: true }, ...foreignKeys];
 }
 
 function compareSort(a: { sortOrder?: string }, b: { sortOrder?: string }): number {
   return (a.sortOrder ?? '').localeCompare(b.sortOrder ?? '');
-}
-
-function isFkSide(kind: string): boolean {
-  return kind === 'MANY_TO_ONE' || kind === 'ONE_TO_ONE';
 }
 
 /**
@@ -119,26 +141,33 @@ export function designToSqlSchema(input: DesignSqlInput): SqlSchema {
     }
 
     const foreignKeys: SqlForeignKey[] = [];
-    for (const rel of relationsOf(entity, input.relations)) {
-      if (!isFkSide(rel.relationKind)) continue;
+    const indexes: SqlIndex[] = [];
+    for (const { relation: rel, nullable } of foreignKeyRelationsOf(entity, input.relations)) {
       const target = input.entities.find(e => e.id === rel.mappedEntityId);
       if (!target) continue;
       const fkCol = resolveForeignKeyColumn(rel);
       // ensure FK column exists
       if (!columns.some(c => c.name === fkCol)) {
-        columns.push({ name: fkCol, type: 'uuid', nullable: true });
+        columns.push({ name: fkCol, type: 'uuid', nullable });
       }
       foreignKeys.push({
         name: `fk_${resolveTableName(entity)}_${fkCol}`,
         column: fkCol,
+        refSchema: resolveSchema(target),
         refTable: resolveTableName(target),
         refColumn: 'id',
         onDelete: toOnDeleteAction(rel.onDeleteAction),
         onUpdate: toOnUpdateAction(rel.onUpdateAction)
       });
+      if (rel.relationKind === 'ONE_TO_ONE') {
+        indexes.push({
+          name: toUniqueIndexName(resolveSchema(entity), resolveTableName(entity), rel.name),
+          columns: [fkCol],
+          unique: true
+        });
+      }
     }
 
-    const indexes: SqlIndex[] = [];
     for (const idx of input.indexes) {
       if (idx.designEntityId !== entity.id) continue;
       const colNames = idx.propertyIds
@@ -156,6 +185,7 @@ export function designToSqlSchema(input: DesignSqlInput): SqlSchema {
     }
 
     return {
+      schema: resolveSchema(entity),
       name: resolveTableName(entity),
       columns,
       foreignKeys,

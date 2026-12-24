@@ -92,6 +92,25 @@ describe('CodeGeneratorService 生成的代码', () => {
   });
 
   it.each([
+    ['SET_NULL', 'postId?: UUID | null;'],
+    ['CASCADE', 'postId: UUID;']
+  ])('外键的类型跟着级联动作走：%s', (onDeleteAction, declaration) => {
+    const files = generate([entity('post', 'Post'), entity('comment', 'Comment')], {
+      post: [{ ...relation(POST_COMMENTS, 'comments', 'ONE_TO_MANY', 'comment', COMMENT_POST), onUpdateAction: null }],
+      comment: [
+        {
+          ...relation(COMMENT_POST, 'post', 'MANY_TO_ONE', 'post', POST_COMMENTS),
+          onDeleteAction,
+          onUpdateAction: null
+        }
+      ]
+    } as unknown as Record<string, DesignRelation[]>);
+
+    const comment = files['index.d.ts'].split('export declare class Comment ')[1];
+    expect(comment).toContain(declaration);
+  });
+
+  it.each([
     ['ONE_TO_MANY', 'MANY_TO_ONE'],
     ['ONE_TO_ONE', 'ONE_TO_ONE'],
     ['MANY_TO_MANY', 'MANY_TO_MANY']

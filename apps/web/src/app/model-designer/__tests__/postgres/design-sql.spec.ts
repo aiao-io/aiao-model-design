@@ -18,7 +18,11 @@ import type {
  */
 const TRIGGER_LOCAL = resolve(import.meta.dirname, '../../../../../../../scripts/trigger/trigger-local.mjs');
 
-/** 执行设计对应的 DDL 和随后的语句，返回查询结果；每行查询结果是一个 JSON 值。 */
+/**
+ * 执行设计对应的 DDL 和随后的语句，返回查询结果；每行查询结果是一个 JSON 值。
+ *
+ * 外键延迟到提交时才检查，而这里总是回滚，所以回滚前要让它们立即检查一遍。
+ */
 function execute(input: DesignSqlInput, statements: string): unknown[] {
   const sql = [
     'BEGIN;',
@@ -26,6 +30,7 @@ function execute(input: DesignSqlInput, statements: string): unknown[] {
     'SET LOCAL search_path TO design_sql;',
     generateCreateSql(designToSqlSchema(input)).sql,
     statements,
+    'SET CONSTRAINTS ALL IMMEDIATE;',
     'ROLLBACK;'
   ].join('\n');
   const { status, stdout, stderr } = spawnSync(process.execPath, [TRIGGER_LOCAL, 'psql'], {
@@ -172,6 +177,115 @@ describe('生成的 SQL 在 PostgreSQL 上执行', () => {
     expect(rows).toEqual([
       [child, root],
       [0, null]
+    ]);
+  });
+
+  it('外键列默认不可空，级联动作要清空它时才可空', () => {
+    const relations = [
+      belongsTo('post', 'posts', { onDeleteAction: 'CASCADE' }),
+      belongsTo('origin', 'posts'),
+      belongsTo('quoted', 'posts', { onDeleteAction: 'SET_NULL' }),
+      belongsTo('pinned', 'posts', { onUpdateAction: 'SET_NULL' })
+    ];
+
+    const nullable = execute(
+      design(COMMENTS_AND_POSTS, relations),
+      `SELECT jsonb_build_array(column_name, is_nullable) FROM information_schema.columns
+        WHERE table_schema = 'design_sql' AND table_name = 'comments' AND data_type = 'uuid' AND column_name <> 'id'
+        ORDER BY ordinal_position;`
+    );
+
+    expect(nullable).toEqual([
+      ['postId', 'NO'],
+      ['originId', 'NO'],
+      ['quotedId', 'YES'],
+      ['pinnedId', 'YES']
+    ]);
+  });
+
+  it('双向一对一：两边互相引用也能写入，同一行不能被引用两次', () => {
+    const [user, profile, anotherProfile] = [POST, COMMENT, MOVED_POST];
+    const input = design(
+      [entity('users', 'User'), entity('profiles', 'Profile')],
+      [
+        belongsTo('profile', 'profiles', { relationKind: 'ONE_TO_ONE', designEntityId: 'users' }),
+        belongsTo('user', 'users', { relationKind: 'ONE_TO_ONE', designEntityId: 'profiles' })
+      ]
+    );
+    const insertPair = `INSERT INTO users (${BASE_COLUMNS}, "profileId") VALUES ('${user}', now(), now(), '${profile}');
+       INSERT INTO profiles (${BASE_COLUMNS}, "userId") VALUES ('${profile}', now(), now(), '${user}');`;
+
+    expect(
+      execute(
+        input,
+        `${insertPair}
+         SELECT jsonb_build_array(u."profileId", p."userId") FROM users u JOIN profiles p ON p.id = u."profileId";`
+      )
+    ).toEqual([[profile, user]]);
+    expect(() =>
+      execute(
+        input,
+        `${insertPair}
+         INSERT INTO profiles (${BASE_COLUMNS}, "userId") VALUES ('${anotherProfile}', now(), now(), '${user}');`
+      )
+    ).toThrow('duplicate key value violates unique constraint');
+  });
+
+  it('实体引用自己：默认不可空时第一行只能指向自己，SET NULL 时可以为空', () => {
+    const [founder, employee] = [POST, COMMENT];
+    const people = design(
+      [entity('people', 'Person')],
+      [
+        belongsTo('boss', 'people', { designEntityId: 'people' }),
+        belongsTo('mentor', 'people', { designEntityId: 'people', onDeleteAction: 'SET_NULL' })
+      ]
+    );
+    const insert = (id: string, boss: string, mentor: string) =>
+      `INSERT INTO people (${BASE_COLUMNS}, "bossId", "mentorId") VALUES ('${id}', now(), now(), ${boss}, ${mentor});`;
+
+    expect(
+      execute(
+        people,
+        `${insert(founder, `'${founder}'`, `'${employee}'`)}
+         ${insert(employee, `'${founder}'`, 'NULL')}
+         DELETE FROM people WHERE id = '${employee}';
+         SELECT jsonb_build_array(id, "bossId", "mentorId") FROM people;`
+      )
+    ).toEqual([[founder, founder, null]]);
+    expect(() => execute(people, insert(founder, 'NULL', 'NULL'))).toThrow('violates not-null constraint');
+  });
+
+  it('实体按命名空间建在各自的 schema 里，能跨 schema 引用', () => {
+    const input: DesignSqlInput = {
+      entities: [
+        { id: 'comment', name: 'Comment', entityNamespace: 'Blog' },
+        { id: 'post', name: 'Post', entityNamespace: 'public' }
+      ],
+      relations: [
+        belongsTo('post', 'post', { designEntityId: 'comment' }),
+        belongsTo('pinnedOn', 'post', { designEntityId: 'comment', relationKind: 'ONE_TO_ONE' })
+      ],
+      properties: [{ id: 'body', name: 'body', propertyType: 'string', isRequired: true }],
+      indexes: [{ id: 'i', designEntityId: 'comment', propertyIds: ['body'] }],
+      propertyEntityIds: { body: 'comment' }
+    };
+
+    const rows = execute(
+      input,
+      `INSERT INTO "Post" (${BASE_COLUMNS}) VALUES ('${POST}', now(), now());
+       INSERT INTO blog."Comment" (${BASE_COLUMNS}, body, "postId", "pinnedOnId")
+         VALUES ('${COMMENT}', now(), now(), 'hi', '${POST}', '${POST}');
+       SELECT jsonb_build_array(table_schema, table_name) FROM information_schema.tables
+        WHERE table_schema IN ('design_sql', 'blog') ORDER BY table_name;
+       SELECT jsonb_build_array(i.relname, x.indisunique) FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid
+        WHERE i.relnamespace = 'blog'::regnamespace AND NOT x.indisprimary ORDER BY i.relname;`
+    );
+
+    expect(rows).toEqual([
+      ['blog', 'Comment'],
+      ['design_sql', 'Post'],
+      ['idx_Comment_body', false],
+      ['idx_blog_Comment_pinnedOn', true]
     ]);
   });
 

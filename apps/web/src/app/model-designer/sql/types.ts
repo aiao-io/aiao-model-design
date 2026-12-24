@@ -19,6 +19,8 @@ export interface SqlColumn {
 export interface SqlForeignKey {
   name: string;
   column: string;
+  /** 被引用表的 schema，省略时是 `public` */
+  refSchema?: string;
   refTable: string;
   refColumn: string;
   onDelete?: string | null;
@@ -34,6 +36,8 @@ export interface SqlIndex {
 
 /** 单表定义 */
 export interface SqlTable {
+  /** 所在的 schema，省略时是 `public` */
+  schema?: string;
   name: string;
   columns: SqlColumn[];
   foreignKeys: SqlForeignKey[];
@@ -57,6 +61,7 @@ export interface DesignSqlInputEntity {
   id: string;
   name: string;
   tableName?: string | null;
+  entityNamespace?: string | null;
   extendsBase?: string | null;
 }
 
