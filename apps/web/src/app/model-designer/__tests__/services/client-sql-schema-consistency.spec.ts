@@ -34,7 +34,7 @@ describe('client and SQL schema consistency', () => {
       sortOrder: 'a0'
     } as unknown as DesignProperty;
 
-    const metadata = service.toMetadataOptions(entity, [property], [], [], [entity]);
+    const metadata = service.toMetadataOptions(entity, [property], [], [], [entity], []);
     const generated = service.generate([metadata]);
     const runtime = generated.files.find(file => file.path === 'index.js')?.content ?? '';
     const declarations = generated.files.find(file => file.path === 'index.d.ts')?.content ?? '';

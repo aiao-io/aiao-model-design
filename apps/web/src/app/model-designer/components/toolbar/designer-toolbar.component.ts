@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import {
   BotMessageSquare,
+  Code2,
   FileCode2,
   LucideAngularModule,
   MoreHorizontal,
@@ -16,7 +17,7 @@ import type { ViewMode } from '../../interfaces/designer.interface';
  * 设计器工具栏组件
  *
  * 提供当前实体名显示（未选中实体时回退为模型名）、视图切换、添加实体、
- * 生成 SQL、撤销/重做、AI 触发等功能。生成代码暂时不可用，入口先不放（D-14）。
+ * 生成代码、生成 SQL、撤销/重做、AI 触发等功能。
  */
 @Component({
   selector: 'lib-designer-toolbar',
@@ -28,6 +29,7 @@ export class DesignerToolbarComponent {
   protected readonly Undo2 = Undo2;
   protected readonly Redo2 = Redo2;
   protected readonly BotMessageSquare = BotMessageSquare;
+  protected readonly Code2 = Code2;
   protected readonly FileCode2 = FileCode2;
   protected readonly MoreHorizontal = MoreHorizontal;
   protected readonly PanelLeft = PanelLeft;
@@ -57,6 +59,7 @@ export class DesignerToolbarComponent {
   readonly aiPending = input(false);
   readonly viewModeChange = output<ViewMode>();
   readonly addEntity = output<void>();
+  readonly generateCode = output<void>();
   readonly generateSql = output<void>();
   readonly undo = output<void>();
   readonly redo = output<void>();

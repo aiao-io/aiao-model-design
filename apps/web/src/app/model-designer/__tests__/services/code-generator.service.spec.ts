@@ -11,13 +11,13 @@ vi.mock('@aiao/rx', () => ({
   EntityBase: class {},
   PropertyType: { string: 'string', number: 'number', integer: 'integer', boolean: 'boolean' },
   RelationKind: {
-    ONE_TO_ONE: 'ONE_TO_ONE',
-    ONE_TO_MANY: 'ONE_TO_MANY',
-    MANY_TO_ONE: 'MANY_TO_ONE',
-    MANY_TO_MANY: 'MANY_TO_MANY'
+    ONE_TO_ONE: '1:1',
+    ONE_TO_MANY: '1:m',
+    MANY_TO_ONE: 'm:1',
+    MANY_TO_MANY: 'm:n'
   },
-  OnDeleteAction: { CASCADE: 'CASCADE', SET_NULL: 'SET_NULL' },
-  OnUpdateAction: { CASCADE: 'CASCADE' },
+  OnDeleteAction: { CASCADE: 'CASCADE', SET_NULL: 'SET NULL' },
+  OnUpdateAction: { CASCADE: 'CASCADE', NO_ACTION: 'NO ACTION' },
   ENTITY_BASE_METADATA_OPTIONS: { properties: [], computedProperties: [], relations: [] },
   TREE_ADJACENCY_LIST_ENTITY_BASE_OPTIONS: { properties: [], computedProperties: [], relations: [] }
 }));
@@ -31,8 +31,12 @@ const mockGeneratorState = vi.hoisted(() => ({
   throwValue: undefined as unknown
 }));
 
+vi.mock('@aiao/rx-plugin-tree/generator', () => ({ TreeRepositoryGenerator: class {} }));
+
 vi.mock('@aiao/rx-client-generator', () => ({
+  NAMESPACE_PUBLIC: 'public',
   AiaoRxClientGenerator: class {
+    registerRepositoryGenerator = vi.fn();
     addEntity(opts: unknown) {
       mockGeneratorState.addEntityCalls.push(opts);
     }
@@ -151,7 +155,7 @@ describe('CodeGeneratorService', () => {
       const entity = makeEntity('e1', 'User');
       const props = [makeProp('p1', 'email', 'string', 'a1'), makeProp('p2', 'name', 'string', 'a0')];
 
-      const result = service.toMetadataOptions(entity, props, [], [], [entity]);
+      const result = service.toMetadataOptions(entity, props, [], [], [entity], []);
       expect(result.name).toBe('User');
       expect(result.properties?.[0]?.name).toBe('name');
       expect(result.properties?.[1]?.name).toBe('email');
@@ -159,19 +163,19 @@ describe('CodeGeneratorService', () => {
 
     it('MUST handle entity with tableName', () => {
       const entity = makeEntityFull('e1', 'User', { tableName: 'users' });
-      const result = service.toMetadataOptions(entity, [], [], [], [entity]);
+      const result = service.toMetadataOptions(entity, [], [], [], [entity], []);
       expect(result.tableName).toBe('users');
     });
 
     it('MUST handle entity with displayName', () => {
       const entity = makeEntityFull('e1', 'User', { displayName: 'User Entity' });
-      const result = service.toMetadataOptions(entity, [], [], [], [entity]);
+      const result = service.toMetadataOptions(entity, [], [], [], [entity], []);
       expect(result.displayName).toBe('User Entity');
     });
 
     it('MUST handle entity with entityNamespace', () => {
       const entity = makeEntityFull('e1', 'User', { entityNamespace: 'Core' });
-      const result = service.toMetadataOptions(entity, [], [], [], [entity]);
+      const result = service.toMetadataOptions(entity, [], [], [], [entity], []);
       expect(result.namespace).toBe('core');
     });
 
@@ -181,7 +185,7 @@ describe('CodeGeneratorService', () => {
         defaultValue: '42'
       } as unknown as DesignProperty;
       const entity = makeEntity('e1', 'User');
-      const result = service.toMetadataOptions(entity, [prop], [], [], [entity]);
+      const result = service.toMetadataOptions(entity, [prop], [], [], [entity], []);
       expect(result.properties?.[0]?.default).toBe(42);
     });
 
@@ -191,7 +195,7 @@ describe('CodeGeneratorService', () => {
         defaultValue: 'hello world'
       } as unknown as DesignProperty;
       const entity = makeEntity('e1', 'User');
-      const result = service.toMetadataOptions(entity, [prop], [], [], [entity]);
+      const result = service.toMetadataOptions(entity, [prop], [], [], [entity], []);
       expect(result.properties?.[0]?.default).toBe('hello world');
     });
 
@@ -201,7 +205,7 @@ describe('CodeGeneratorService', () => {
         enumValues: ['draft', 'published']
       } as unknown as DesignProperty;
       const entity = makeEntity('e1', 'User');
-      const result = service.toMetadataOptions(entity, [prop], [], [], [entity]);
+      const result = service.toMetadataOptions(entity, [prop], [], [], [entity], []);
 
       expect(result.properties?.[0]).toMatchObject({ type: 'enum', enum: ['draft', 'published'] });
     });
@@ -235,7 +239,7 @@ describe('CodeGeneratorService', () => {
       } as unknown as DesignProperty;
       const childMap = new Map([['p1', [child2, child1, child3]]]);
       const entity = makeEntity('e1', 'User');
-      const result = service.toMetadataOptions(entity, [parent], [], [], [entity], childMap);
+      const result = service.toMetadataOptions(entity, [parent], [], [], [entity], [], childMap);
 
       const kvProp = result.properties?.[0] as { type: unknown; properties: KeyValuePropertyMetadata[] } | undefined;
       expect(kvProp?.type).toBe('keyValue');
@@ -247,28 +251,34 @@ describe('CodeGeneratorService', () => {
       expect(kvProp?.properties[2]?.name).toBe('region');
     });
 
-    it('MUST handle relation with mappedNamespace', () => {
-      const rel = {
-        ...makeRelation('r1', 'posts', 'ONE_TO_MANY', 'e2'),
-        mappedNamespace: 'Blog'
-      } as unknown as DesignRelation;
+    it('关系的命名空间取自目标实体，没有命名空间的目标落在 public', () => {
+      const rel = makeRelation('r1', 'posts', 'ONE_TO_MANY', 'e2');
+      const back = makeRelation('r2', 'user', 'MANY_TO_ONE', 'e1');
       const entity = makeEntity('e1', 'User');
-      const targetEntity = makeEntity('e2', 'Post');
-      const result = service.toMetadataOptions(entity, [], [rel], [], [entity, targetEntity]);
+      const targetEntity = makeEntityFull('e2', 'Post', { entityNamespace: 'Blog' });
+      const backResult = service.toMetadataOptions(targetEntity, [], [back], [], [entity, targetEntity], []);
+      expect(backResult.relations?.[0]?.mappedNamespace).toBe('public');
+      const result = service.toMetadataOptions(entity, [], [rel], [], [entity, targetEntity], []);
       expect(result.relations?.[0]?.mappedNamespace).toBe('blog');
     });
 
-    it('MUST handle relation with onDeleteAction and onUpdateAction', () => {
+    it('关系类型与级联动作换成平台枚举的值，映射属性换成对端逆关系的名字', () => {
       const rel = {
         ...makeRelation('r1', 'posts', 'ONE_TO_MANY', 'e2'),
-        onDeleteAction: 'CASCADE',
-        onUpdateAction: 'CASCADE'
+        mappedPropertyId: 'r2',
+        onDeleteAction: 'SET_NULL',
+        onUpdateAction: 'NO_ACTION'
       } as unknown as DesignRelation;
       const entity = makeEntity('e1', 'User');
       const targetEntity = makeEntity('e2', 'Post');
-      const result = service.toMetadataOptions(entity, [], [rel], [], [entity, targetEntity]);
-      expect(result.relations?.[0]?.onDelete).toBe('CASCADE');
-      expect(result.relations?.[0]?.onUpdate).toBe('CASCADE');
+      const inverse = makeRelation('r2', 'author', 'MANY_TO_ONE', 'e1');
+      const result = service.toMetadataOptions(entity, [], [rel], [], [entity, targetEntity], [rel, inverse]);
+      expect(result.relations?.[0]).toMatchObject({
+        kind: '1:m',
+        mappedProperty: 'author',
+        onDelete: 'SET NULL',
+        onUpdate: 'NO ACTION'
+      });
     });
 
     it('MUST convert relations sorted by sortOrder', () => {
@@ -280,7 +290,7 @@ describe('CodeGeneratorService', () => {
         makeRelation('r2', 'profile', 'ONE_TO_ONE', 'e3', 'a0')
       ];
 
-      const result = service.toMetadataOptions(entity, [], rels, [], [entity, targetEntity1, targetEntity2]);
+      const result = service.toMetadataOptions(entity, [], rels, [], [entity, targetEntity1, targetEntity2], []);
       expect(result.relations?.[0]?.name).toBe('profile');
       expect(result.relations?.[1]?.name).toBe('posts');
     });
@@ -289,7 +299,7 @@ describe('CodeGeneratorService', () => {
       const entity = makeEntity('e1', 'User');
       const idxs = [makeIndex('i1', ['email'], true, 'a1'), makeIndex('i2', ['name'], false, 'a0')];
 
-      const result = service.toMetadataOptions(entity, [], [], idxs, [entity]);
+      const result = service.toMetadataOptions(entity, [], [], idxs, [entity], []);
       expect(result.indexes?.[0]?.properties).toEqual(['name']);
       expect(result.indexes?.[1]?.properties).toEqual(['email']);
       expect(result.indexes?.[1]?.unique).toBe(true);
@@ -407,7 +417,7 @@ describe('CodeGeneratorService', () => {
       } as unknown as DesignProperty;
       const index = makeIndex('i1', ['missing'], false);
 
-      const result = service.toMetadataOptions(entity, [prop], [relation], [index], [entity], new Map());
+      const result = service.toMetadataOptions(entity, [prop], [relation], [index], [entity], [], new Map());
       const generatedProperty = result.properties?.[0] as unknown as Record<string, unknown>;
 
       expect(generatedProperty).toMatchObject({
