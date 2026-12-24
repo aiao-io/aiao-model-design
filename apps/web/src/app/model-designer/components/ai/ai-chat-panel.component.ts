@@ -331,7 +331,7 @@ export class AiChatPanelComponent {
    * 设计器在 document 上监听这些键做模型撤销，不拦下来就会在打字时撤销模型。
    *
    * 空格、Delete 与 Backspace 整个面板都不外传：设计器用它们切换画布模式、删除画布上选中的实体，
-   * 焦点在面板的按钮上时会按不动按钮，还会删掉正要随消息发送的实体。
+   * 焦点在面板的按钮上时会按不动按钮，或者弹出删除实体的确认框。
    */
   protected onKeydown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null;
