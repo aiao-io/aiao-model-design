@@ -9,7 +9,7 @@ x-logging: &logging-config
 
 services:
   supervisor:
-    image: ghcr.io/triggerdotdev/supervisor:v4.9.7@sha256:b2da544bf679a634227eada13a05717eb789dcf7cd54e84b917762af6b7a87ab
+    image: ghcr.io/triggerdotdev/supervisor:v4.9.9@sha256:85b97b2d4ad213d1b9cb7a9833e6422f18a1479be929c9eb72b822c428c6d3c3
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     # 本仓库把 webapp 与 supervisor 放进同一个 Compose 项目：supervisor 启动时读 webapp 首次启动写出的

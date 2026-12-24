@@ -46,6 +46,9 @@ updates:
       # typescript 由 overrides 统一成 6.0.3，并带 patchedDependencies 补丁（patches/typescript@6.0.3.patch）；
       # 升级必须同时重做补丁并改 override，手工进行。
       - dependency-name: typescript
+      # @subframe7536/sqlite-wasm 随 @aiao/* 一起升：@aiao/rx-adapter-sqlite-wasm 精确依赖同一个版本（0.0.31 是 1.3.1），
+      # 而应用从根依赖复制 wasm 文件；单独升根依赖，JS 与 wasm 就不配套。
+      - dependency-name: '@subframe7536/sqlite-wasm'
     groups:
       # @aiao/* 由 aiao-io/aiao 同批发版，彼此是精确版本的 peer，必须一起升。
       aiao:

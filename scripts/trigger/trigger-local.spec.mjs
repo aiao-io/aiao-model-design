@@ -268,7 +268,7 @@ const ROLLING_TAG_ALLOWED = {
  * s2 与 ClickHouse 的存储格式跟着 webapp 走，必须随 trigger 组一起手工升级（Dependabot 已忽略它们）。
  */
 const UPSTREAM_BY_TRIGGER_VERSION = {
-  '4.9.7': {
+  '4.9.9': {
     s2: 'sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c',
     clickhouse: '26.2'
   }
