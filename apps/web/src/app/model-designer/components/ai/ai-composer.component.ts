@@ -1,18 +1,23 @@
 import {
+  afterNextRender,
   afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
   ElementRef,
   inject,
+  Injector,
   input,
   model,
   output,
   signal,
-  viewChild
+  viewChild,
+  viewChildren
 } from '@angular/core';
-import { ArrowUp, Loader2, LucideAngularModule, Square } from 'lucide-angular';
+import { ArrowUp, Loader2, LucideAngularModule, Square, X } from 'lucide-angular';
 import { MODEL_DESIGNER_TRANSLATIONS } from '../../i18n/translations';
+import type { ChatEntityRef } from './ai-chat.types';
+import { fillTemplate } from './ai-format';
 
 /** 输入框自动增高的上限（px），超出后滚动 */
 const MAX_TEXTAREA_HEIGHT = 192;
@@ -21,7 +26,7 @@ const MAX_TEXTAREA_HEIGHT = 192;
  * AI 输入框
  *
  * 生成中仍可编辑（只是不能发送），焦点不会因为禁用而丢失；Enter 发送、Shift+Enter 换行，输入法组字时
- * Enter 不发送。提问待回答时发送的文字就是回答，提示也随之改变。
+ * Enter 不发送。提问待回答时发送的文字就是回答，提示也随之改变。随消息发送的实体列在文字上方，可以逐个去掉。
  */
 @Component({
   selector: 'lib-ai-composer',
@@ -32,6 +37,30 @@ const MAX_TEXTAREA_HEIGHT = 192;
       class="border-base-300 bg-base-100 focus-within:border-primary/60 focus-within:ring-primary/15 rounded-2xl border shadow-sm transition focus-within:ring-2"
       [class.opacity-60]="disabled()"
     >
+      @if (entities().length > 0) {
+        <ul
+          class="flex max-h-20 flex-wrap gap-1 overflow-y-auto px-2.5 pt-2.5"
+          [attr.aria-label]="t().ai.contextEntities"
+          data-testid="ai-context"
+        >
+          @for (entity of entities(); track entity.id) {
+            <li class="bg-base-200 flex max-w-full items-center gap-0.5 rounded-md py-0.5 pr-0.5 pl-2 text-xs">
+              <span class="min-w-0 truncate" [title]="entity.name">{{ entity.name }}</span>
+              <button
+                class="btn btn-ghost btn-xs btn-square h-5 min-h-5 w-5 shrink-0 pointer-coarse:h-10 pointer-coarse:w-10"
+                #removeButton
+                [attr.aria-label]="removeLabel(entity)"
+                [disabled]="disabled()"
+                [title]="removeLabel(entity)"
+                (click)="onRemoveEntity(entity.id, $index)"
+                type="button"
+              >
+                <lucide-icon [img]="RemoveIcon" aria-hidden="true" size="12" />
+              </button>
+            </li>
+          }
+        </ul>
+      }
       <textarea
         class="block max-h-48 min-h-12 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-sm leading-6 outline-none disabled:cursor-not-allowed"
         #textarea
@@ -81,12 +110,15 @@ const MAX_TEXTAREA_HEIGHT = 192;
   styles: [':host { display: block; }']
 })
 export class AiComposerComponent {
+  readonly #injector = inject(Injector);
   protected readonly t = inject(MODEL_DESIGNER_TRANSLATIONS);
   protected readonly SendIcon = ArrowUp;
   protected readonly StopIcon = Square;
   protected readonly LoaderIcon = Loader2;
+  protected readonly RemoveIcon = X;
   protected readonly composing = signal(false);
   protected readonly textareaRef = viewChild.required<ElementRef<HTMLTextAreaElement>>('textarea');
+  protected readonly removeButtons = viewChildren<ElementRef<HTMLButtonElement>>('removeButton');
 
   protected readonly canSend = computed(() => !this.disabled() && !this.busy() && this.value().trim().length > 0);
 
@@ -113,11 +145,17 @@ export class AiComposerComponent {
 
   readonly placeholder = input('');
 
+  /** 随消息发送的实体 */
+  readonly entities = input<readonly ChatEntityRef[]>([]);
+
   /** 发送一条消息（已去掉首尾空白） */
   readonly send = output<string>();
 
   /** 停止本轮 */
   readonly stop = output<void>();
+
+  /** 这条消息不带某个实体 */
+  readonly removeEntity = output<string>();
 
   constructor() {
     afterRenderEffect(() => {
@@ -139,6 +177,24 @@ export class AiComposerComponent {
     this.textareaRef().nativeElement.value = text;
     this.#resize();
     this.focus();
+  }
+
+  protected removeLabel(entity: ChatEntityRef): string {
+    return fillTemplate(this.t().ai.removeContextEntity, { name: entity.name });
+  }
+
+  /** 去掉后按钮随之消失，焦点移到补上来的那一个；没有剩下的就回到输入框。 */
+  protected onRemoveEntity(id: string, index: number): void {
+    this.removeEntity.emit(id);
+    afterNextRender(
+      () => {
+        const buttons = this.removeButtons();
+        const next = buttons[Math.min(index, buttons.length - 1)];
+        if (next) next.nativeElement.focus();
+        else this.focus();
+      },
+      { injector: this.#injector }
+    );
   }
 
   protected onInput(event: Event): void {

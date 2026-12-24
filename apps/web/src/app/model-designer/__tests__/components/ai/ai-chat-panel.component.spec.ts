@@ -85,7 +85,72 @@ describe('AiChatPanelComponent', () => {
     expect(textarea.value).toBe(ai.suggestionBlog);
     expect(document.activeElement).toBe(textarea);
     click(fixture, button(host, ai.send));
-    expect(events).toEqual([`sendMessage:${JSON.stringify(ai.suggestionBlog)}`]);
+    expect(events).toEqual([`sendMessage:${JSON.stringify({ text: ai.suggestionBlog, entityIds: [] })}`]);
+  });
+
+  describe('选中的实体', () => {
+    const order = { id: 'e-order', name: 'Order' };
+    const customer = { id: 'e-customer', name: 'Customer' };
+    const shown = (host: HTMLElement) =>
+      [...host.querySelectorAll('[data-testid="ai-context"] li')].map(item => item.textContent?.trim());
+    const submit = (fixture: ComponentFixture<unknown>, host: HTMLElement, text: string) => {
+      const textarea = host.querySelector('textarea') as HTMLTextAreaElement;
+      textarea.value = text;
+      textarea.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      click(fixture, button(host, ai.send));
+    };
+
+    it('显示并随消息发出；去掉的不发，也不影响画布上的选中', () => {
+      const { fixture, host, events } = render({ selectedEntities: [order, customer] });
+      expect(shown(host)).toEqual(['Order', 'Customer']);
+
+      click(fixture, button(host, '不带 Order'));
+      expect(shown(host)).toEqual(['Customer']);
+      submit(fixture, host, '加备注');
+
+      expect(events).toEqual([`sendMessage:${JSON.stringify({ text: '加备注', entityIds: ['e-customer'] })}`]);
+    });
+
+    it('改名、删除、取消选中立即反映；重新选中后又会带上', () => {
+      const { fixture, host } = render({ selectedEntities: [order, customer] });
+      const select = (value: unknown[]) => {
+        fixture.componentRef.setInput('selectedEntities', value);
+        fixture.detectChanges();
+      };
+      click(fixture, button(host, '不带 Order'));
+      select([{ ...order, name: 'PurchaseOrder' }, customer]);
+      expect(shown(host)).toEqual(['Customer']);
+      select([customer]);
+      select([{ ...order, name: 'PurchaseOrder' }]);
+      expect(shown(host)).toEqual(['PurchaseOrder']);
+      select([]);
+      expect(host.querySelector('[data-testid="ai-context"]')).toBeNull();
+    });
+
+    it.each([
+      ['空格', { key: ' ', code: 'Space' }],
+      ['Delete', { key: 'Delete', code: 'Delete' }],
+      ['Backspace', { key: 'Backspace', code: 'Backspace' }]
+    ])('焦点在按钮上按%s不传给设计器：不会切换画布模式，也不会去删画布上选中的实体', (_name, init) => {
+      const { host } = render({ selectedEntities: [order] });
+      const received: string[] = [];
+      const listener = (event: KeyboardEvent) => received.push(event.key);
+      document.addEventListener('keydown', listener);
+      const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+      button(host, '不带 Order').dispatchEvent(event);
+      document.removeEventListener('keydown', listener);
+      expect(received).toEqual([]);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it.each([
+      ['提问待回答', { awaitingAnswer: true, activeSessionId: 's1', messages }],
+      ['AI 入口不可用', { notice: 'unavailable' }]
+    ])('%s时不显示', (_name, inputs) => {
+      const { host } = render({ selectedEntities: [order], ...inputs });
+      expect(host.querySelector('[data-testid="ai-context"]')).toBeNull();
+    });
   });
 
   it('对话记录在面板内切换：选会话后回到对话，返回按钮回到对话', () => {

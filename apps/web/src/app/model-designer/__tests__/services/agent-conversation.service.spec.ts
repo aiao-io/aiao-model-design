@@ -313,6 +313,92 @@ describe('AgentConversationService', () => {
     });
   });
 
+  describe('选中的实体', () => {
+    it('发送时带上 ID，消息里记下当时的名称，刷新后仍能看到', async () => {
+      const service = setup();
+      await ready(service);
+
+      await service.send('给它们加上备注', ['e-order', 'e-customer']);
+
+      expect(transports[0].clientData).toEqual([
+        { model: sampleShop(), edits: [], selection: ['e-order', 'e-customer'] }
+      ]);
+      const selection = [
+        { id: 'e-order', name: 'Order' },
+        { id: 'e-customer', name: 'Customer' }
+      ];
+      expect(service.messages()[0]).toMatchObject({ role: 'user', content: '给它们加上备注', selection });
+      await vi.waitFor(() =>
+        expect(repository.rows.get('conversation-1')?.messages[0].metadata).toEqual({ selection })
+      );
+    });
+
+    it('以发送那一刻的模型为准：改过名的用新名称，已删除的不发', async () => {
+      const service = setup();
+      await ready(service);
+      model = { entities: [{ ...model.entities[1], name: 'PurchaseOrder' }] };
+
+      await service.send('给它加上备注', ['e-customer', 'e-order']);
+
+      expect(transports[0].clientData[0]).toMatchObject({ selection: ['e-order'] });
+      expect(service.messages()[0].selection).toEqual([{ id: 'e-order', name: 'PurchaseOrder' }]);
+    });
+
+    it.each([
+      ['没有选中', []],
+      ['选中的都已删除', ['e-gone']]
+    ])('%s时发送的内容与以前一样', async (_name, ids) => {
+      const service = setup();
+      await ready(service);
+
+      await service.send('检查模型', ids);
+
+      expect(transports[0].clientData).toEqual([{ model: sampleShop(), edits: [] }]);
+      expect(transports[0].clientData[0]).not.toHaveProperty('selection');
+      expect(transports[0].sends[0][0].metadata).toBeUndefined();
+      expect(service.messages()[0]).not.toHaveProperty('selection');
+    });
+
+    it('重试沿用那条消息选中的实体，其间删掉的不再发', async () => {
+      const service = setup();
+      await ready(service);
+      await service.createSession();
+      const transport = transports[0];
+      transport.responses.push([...turn('a1', text('整理中')).slice(0, -2), { type: 'error', errorText: '超时' }]);
+      await service.send('给它们加上备注', ['e-order', 'e-customer']);
+      await vi.waitFor(() => expect(service.turnError()).toBe('超时'));
+      model = { entities: [model.entities[1]] };
+
+      await service.retry();
+
+      expect(transport.clientData).toHaveLength(2);
+      expect(transport.clientData[1]).toMatchObject({ selection: ['e-order'] });
+    });
+
+    it('回答提问时沿用原消息选中的实体', async () => {
+      const service = setup();
+      await ready(service);
+      await service.createSession();
+      const transport = transports[0];
+      transport.responses.push(
+        turn('a1', [
+          {
+            type: 'tool-input-available',
+            toolCallId: 'q1',
+            toolName: 'ask_user',
+            input: { question: '怎么加？', options: [{ id: 'a', label: '甲' }] }
+          }
+        ])
+      );
+      await service.send('给它加上备注', ['e-order']);
+      await vi.waitFor(() => expect(service.awaitingAnswer()).toBe(true));
+
+      await service.send('甲', ['e-customer']);
+
+      expect(transport.clientData[1]).toMatchObject({ selection: ['e-order'] });
+    });
+  });
+
   it('没有活跃会话时发送：先建以消息开头命名的会话，再发出这条消息', async () => {
     const service = setup();
     await ready(service);

@@ -1,12 +1,24 @@
-import { outlineModel } from '@aiao-model-design/model-ops';
+import { inlineText, outlineModel, selectedEntities } from '@aiao-model-design/model-ops';
 import type { ModelMessage } from 'ai';
 import type { AgentClientData } from './client-data';
 
-/** 本轮的回读块：模型此刻的概要，以及上一轮之后用户手动做的修改。 */
-export function readbackBlock({ model, edits }: AgentClientData): string {
-  const state = `<model_state>\n${outlineModel(model)}\n</model_state>`;
-  if (!edits.length) return state;
-  return `${state}\n<since_your_last_turn>\n${edits.map(edit => `- ${edit}`).join('\n')}\n</since_your_last_turn>`;
+/** 一段逐行列出的内容；没有内容时整段不出现。 */
+function listBlock(tag: string, items: readonly string[]): string[] {
+  return items.length ? [`<${tag}>\n${items.map(item => `- ${inlineText(item)}`).join('\n')}\n</${tag}>`] : [];
+}
+
+/**
+ * 本轮的回读块：模型此刻的概要、上一轮之后用户手动做的修改，以及用户发送时选中的实体。
+ *
+ * 模型里的文字都写成单行数据，不能冒充块的结尾。选中的实体只按 ID 收，名称从本轮快照里取。
+ */
+export function readbackBlock({ model, edits, selection = [] }: AgentClientData): string {
+  const selected = selectedEntities(model, selection).map(entity => entity.name);
+  return [
+    `<model_state>\n${outlineModel(model)}\n</model_state>`,
+    ...listBlock('since_your_last_turn', edits),
+    ...listBlock('selected_entities', selected)
+  ].join('\n');
 }
 
 /**

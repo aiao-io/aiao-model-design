@@ -18,7 +18,7 @@ import { MODEL_DESIGNER_TRANSLATIONS } from '../../i18n/translations';
 import type { AgentNotice, ReviewOutcome } from '../../services/agent-conversation.service';
 import type { BranchDiff } from '../../services/ai-branch.service';
 import type { AiOperationState } from '../../services/ai-state.types';
-import type { ChatAnswer, ChatMessageItem } from './ai-chat.types';
+import type { ChatAnswer, ChatEntityRef, ChatMessageItem, ChatSendRequest } from './ai-chat.types';
 import { AiComposerComponent } from './ai-composer.component';
 import { AiEmptyStateComponent } from './ai-empty-state.component';
 import { fillTemplate } from './ai-format';
@@ -26,12 +26,15 @@ import { AiMessageListComponent } from './ai-message-list.component';
 import { AiReviewBarComponent } from './ai-review-bar.component';
 import { AiSessionListComponent, type ChatSessionItem } from './ai-session-list.component';
 
+/** 设计器在 document 上用来操作画布的键（小写的 `event.key`） */
+const CANVAS_KEYS: ReadonlySet<string> = new Set([' ', 'delete', 'backspace']);
+
 /**
  * AI 对话面板
  *
  * 只有一层头部（会话名、对话记录、新对话、关闭）。没有活跃会话时就是可输入的新对话，
  * 发送第一条消息时由会话服务建会话；对话记录是面板内的一个视图。输入框上方依次是失败原因、
- * 合并或丢弃的结果，以及 AI 分支的审阅条。
+ * 合并或丢弃的结果，以及 AI 分支的审阅条。画布上选中的实体列在输入框里，随下一条消息发送。
  */
 @Component({
   selector: 'lib-ai-chat-panel',
@@ -177,7 +180,9 @@ import { AiSessionListComponent, type ChatSessionItem } from './ai-session-list.
             [awaitingAnswer]="awaitingAnswer()"
             [busy]="isGenerating()"
             [disabled]="notice() !== null"
+            [entities]="contextEntities()"
             [placeholder]="placeholder()"
+            (removeEntity)="onRemoveEntity($event)"
             (send)="onSend($event)"
             (stop)="onAbort()"
           />
@@ -192,6 +197,12 @@ export class AiChatPanelComponent {
   readonly #injector = inject(Injector);
   /** 点了停止、本轮还没结束；本轮一结束或新一轮开始就复位 */
   readonly #aborting = linkedSignal({ source: () => this.operationState() === 'generating', computation: () => false });
+  /** 用户从输入框上去掉的实体；在画布上取消选中后就不再记着，重新选中又会带上 */
+  readonly #excluded = linkedSignal<readonly ChatEntityRef[], ReadonlySet<string>>({
+    source: () => this.selectedEntities(),
+    computation: (selected, previous) =>
+      new Set(selected.map(entity => entity.id).filter(id => previous?.value.has(id)))
+  });
   protected readonly t = inject(MODEL_DESIGNER_TRANSLATIONS);
   protected readonly HistoryIcon = History;
   protected readonly BackIcon = ArrowLeft;
@@ -212,6 +223,13 @@ export class AiChatPanelComponent {
   protected readonly isGenerating = computed(() => this.operationState() === 'generating');
 
   protected readonly isAborting = computed(() => this.#aborting() && this.isGenerating());
+
+  /** 下一条消息要带的实体；回答提问时沿用原消息的，不另外带 */
+  protected readonly contextEntities = computed(() => {
+    if (this.notice() !== null || this.awaitingAnswer()) return [];
+    const excluded = this.#excluded();
+    return this.selectedEntities().filter(entity => !excluded.has(entity.id));
+  });
 
   protected readonly title = computed(
     () => this.sessions().find(session => session.id === this.activeSessionId())?.name ?? this.t().ai.newChat
@@ -270,6 +288,9 @@ export class AiChatPanelComponent {
   /** 当前模型的实体数，决定空状态给哪一组建议 */
   readonly entityCount = input(0);
 
+  /** 画布上选中的实体，随下一条消息发送 */
+  readonly selectedEntities = input<readonly ChatEntityRef[]>([]);
+
   /** AI 分支有待合并的修改 */
   readonly hasPendingChanges = input(false);
 
@@ -282,7 +303,7 @@ export class AiChatPanelComponent {
   /** 面板当前是否可见；变为可见时聚焦输入框 */
   readonly visible = input(false);
 
-  readonly sendMessage = output<string>();
+  readonly sendMessage = output<ChatSendRequest>();
   readonly abortGeneration = output<void>();
   readonly retryRequest = output<void>();
   readonly newChat = output<void>();
@@ -308,17 +329,26 @@ export class AiChatPanelComponent {
   /**
    * 面板里输入框的撤销、重做（⌘/Ctrl+Z、⌘/Ctrl+Shift+Z、⌘/Ctrl+Y）留给文字编辑：
    * 设计器在 document 上监听这些键做模型撤销，不拦下来就会在打字时撤销模型。
+   *
+   * 空格、Delete 与 Backspace 整个面板都不外传：设计器用它们切换画布模式、删除画布上选中的实体，
+   * 焦点在面板的按钮上时会按不动按钮，或者弹出删除实体的确认框。
    */
   protected onKeydown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null;
     const editing = target?.tagName === 'TEXTAREA' || target?.tagName === 'INPUT';
     const key = event.key.toLowerCase();
+    if (CANVAS_KEYS.has(key)) event.stopPropagation();
     if (editing && (event.metaKey || event.ctrlKey) && (key === 'z' || key === 'y')) event.stopPropagation();
   }
 
   protected onSend(text: string): void {
-    this.sendMessage.emit(text);
+    this.sendMessage.emit({ text, entityIds: this.contextEntities().map(entity => entity.id) });
     this.messageList()?.scrollToBottom();
+  }
+
+  /** 只影响要发送的消息，画布上的选中不变 */
+  protected onRemoveEntity(id: string): void {
+    this.#excluded.update(excluded => new Set([...excluded, id]));
   }
 
   protected onSuggestion(text: string): void {

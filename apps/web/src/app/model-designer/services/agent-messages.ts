@@ -2,6 +2,7 @@ import { hasModelOps, type ModelOp } from '@aiao-model-design/model-ops';
 import type { ChatStatus, UIMessage } from 'ai';
 import type {
   ChatActivity,
+  ChatEntityRef,
   ChatMessageBlock,
   ChatMessageItem,
   ChatQuestion,
@@ -121,6 +122,22 @@ function textOf(message: UIMessage): string {
     .join('\n\n');
 }
 
+/**
+ * 用户消息发送时选中的实体，记在消息的 `metadata.selection` 里，随对话记录保存。
+ *
+ * 只给界面显示和重发用：元数据不会变成提示词，智能体看到的名称取自本轮快照。
+ */
+export function selectionOf(message: UIMessage): ChatEntityRef[] {
+  const { selection } = (message.metadata ?? {}) as { selection?: ChatEntityRef[] };
+  return selection ?? [];
+}
+
+/** 最近一条用户消息选中的实体的 ID：重试与回答提问都沿用它。 */
+export function lastSelectionIds(messages: readonly UIMessage[]): string[] {
+  const user = messages.findLast(message => message.role === 'user');
+  return user ? selectionOf(user).map(entity => entity.id) : [];
+}
+
 function toItem(message: UIMessage, isStreaming: boolean, failures: ReadonlyMap<string, string>): ChatMessageItem {
   const item: ChatMessageItem = {
     id: message.id,
@@ -128,7 +145,10 @@ function toItem(message: UIMessage, isStreaming: boolean, failures: ReadonlyMap<
     content: textOf(message),
     isStreaming
   };
-  if (item.role === 'user') return item;
+  if (item.role === 'user') {
+    const selection = selectionOf(message);
+    return selection.length ? { ...item, selection } : item;
+  }
   item.blocks = blocksOf(message, isStreaming, failures);
   if (isStreaming) item.activity = activityOf(message);
   return item;

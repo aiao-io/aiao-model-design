@@ -1,5 +1,11 @@
-import type { PropertyTypeName, RelationKindName } from '@aiao-model-design/model-ops';
-import { applyOps, INVERSE_KIND, type ModelOp, type ModelSnapshot } from '@aiao-model-design/model-ops';
+import type { AgentTurnData, PropertyTypeName, RelationKindName } from '@aiao-model-design/model-ops';
+import {
+  applyOps,
+  INVERSE_KIND,
+  type ModelOp,
+  type ModelSnapshot,
+  selectedEntities
+} from '@aiao-model-design/model-ops';
 import type { ChatSessionPersistedState } from '@trigger.dev/sdk/chat';
 import type { UIMessage, UIMessageChunk } from 'ai';
 import type { AgentConfig, AgentGateway } from '../app/model-designer/interfaces/designer.interface';
@@ -359,8 +365,10 @@ function orderTurn(script: TurnScript, answer: { optionId: string; label: string
     .finish();
 }
 
-function explainTurn(script: TurnScript): Step[] {
-  const entities = script.draft.entities;
+/** 说明模型；带了选中的实体时只说明它们，回复里能看出智能体收到了哪几个。 */
+function explainTurn(script: TurnScript, selection: readonly string[]): Step[] {
+  const selected = selectedEntities(script.draft, selection);
+  const entities = selected.length ? selected : script.draft.entities;
   if (!entities.length) {
     return script.text('当前模型还是空的。可以先描述业务，比如「设计一个博客系统」，我来建实体和关系。').finish();
   }
@@ -369,7 +377,9 @@ function explainTurn(script: TurnScript): Step[] {
     return `- **${entity.name}**：${entity.properties.length} 个属性，关系：${links}`;
   });
   return script
-    .text(`当前模型有 ${entities.length} 个实体：\n\n${lines.join('\n')}\n\n要调整哪一部分，直接告诉我。`)
+    .text(
+      `${selected.length ? '选中了' : '当前模型有'} ${entities.length} 个实体：\n\n${lines.join('\n')}\n\n要调整哪一部分，直接告诉我。`
+    )
     .finish();
 }
 
@@ -397,7 +407,12 @@ function lastUserText(messages: readonly UIMessage[]): string {
 }
 
 /** 按最后一条消息挑一段脚本。 */
-function scriptFor(messages: readonly UIMessage[], trigger: string, script: TurnScript): Step[] {
+function scriptFor(
+  messages: readonly UIMessage[],
+  trigger: string,
+  script: TurnScript,
+  selection: readonly string[]
+): Step[] {
   const answer = answeredQuestion(messages);
   if (answer) return orderTurn(script, answer);
   const text = lastUserText(messages);
@@ -407,7 +422,7 @@ function scriptFor(messages: readonly UIMessage[], trigger: string, script: Turn
   if (text.includes('博客')) return blogTurn(script);
   if (text.includes('订单')) return orderQuestionTurn(script);
   if (text.includes('慢')) return slowTurn(script);
-  return explainTurn(script);
+  return explainTurn(script, selection);
 }
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {
@@ -436,17 +451,16 @@ type SendOptions = Parameters<AgentTransport['sendMessages']>[0];
  * 脚本化的会话传输：不连 Trigger.dev，按用户消息里的关键词回放一段预先写好的回复。
  *
  * 「博客」先思考再建三个实体（其中一次关系名冲突、校验失败后改正）；「订单」先提问，回答后按所选建模；
- * 「失败」中途报错，重试后正常；「慢」是一段长回复，用来停止；其余问题按当前模型回答。
+ * 「失败」中途报错，重试后正常；「慢」是一段长回复，用来停止；其余问题按当前模型回答，带了选中的实体时只回答它们。
  */
 export class ScriptedAgentTransport implements AgentTransport {
   readonly #speed = fixtureSpeed();
-  #model: ModelSnapshot = { entities: [] };
+  #data: AgentTurnData = { model: { entities: [] }, edits: [] };
   #turns = 0;
   #abort: AbortController | null = null;
 
   setClientData(data: Record<string, unknown> | undefined): void {
-    const model = data?.['model'] as ModelSnapshot | undefined;
-    if (model) this.#model = model;
+    if (data) this.#data = data as unknown as AgentTurnData;
   }
 
   async sendMessages(options: SendOptions): Promise<ReadableStream<UIMessageChunk>> {
@@ -454,7 +468,8 @@ export class ScriptedAgentTransport implements AgentTransport {
     const abort = new AbortController();
     this.#abort = abort;
     options.abortSignal?.addEventListener('abort', () => abort.abort(), { once: true });
-    const steps = scriptFor(options.messages, options.trigger, new TurnScript(this.#model, this.#speed));
+    const { model, selection = [] } = this.#data;
+    const steps = scriptFor(options.messages, options.trigger, new TurnScript(model, this.#speed), selection);
     return streamOf(steps, abort.signal);
   }
 

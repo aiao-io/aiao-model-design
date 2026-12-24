@@ -1,9 +1,17 @@
 import { Chat } from '@ai-sdk/angular';
-import { describeChanges, diffSnapshots, hasModelOps, type ModelSnapshot } from '@aiao-model-design/model-ops';
+import {
+  describeChanges,
+  diffSnapshots,
+  hasModelOps,
+  selectedEntities,
+  type AgentTurnData,
+  type ModelSnapshot
+} from '@aiao-model-design/model-ops';
 import { AiaoRx } from '@aiao/rx';
 import { computed, effect, inject, Injectable, InjectionToken, signal, untracked } from '@angular/core';
 import type { ChatSessionPersistedState } from '@trigger.dev/sdk/chat';
 import type { UIMessage } from 'ai';
+import type { ChatEntityRef } from '../components/ai/ai-chat.types';
 import type { ChatSessionItem } from '../components/ai/ai-session-list.component';
 import { AGENT_GATEWAY } from '../interfaces/designer.interface';
 import { toBranchDiff } from './agent-branch-diff';
@@ -12,6 +20,7 @@ import {
   archiveQuestions,
   ASK_USER_TOOL,
   CUSTOM_ANSWER_ID,
+  lastSelectionIds,
   pendingQuestion,
   toChatItems,
   unappliedToolOutputs,
@@ -270,8 +279,9 @@ export class AgentConversationService {
    * 发送一条消息。
    *
    * 没有活跃会话时先建一个以消息开头命名的会话；智能体的提问还没回答时，这段文字作为自由回答回填。
+   * `entityIds` 是随消息发送的实体：只带发送那一刻还在模型里的，消息里记下它们当时的名称。
    */
-  async send(text: string): Promise<void> {
+  async send(text: string, entityIds: readonly string[] = []): Promise<void> {
     const value = text.trim();
     if (!value || this.busy() || this.readOnly()) return;
     const question = pendingQuestion(this.#active()?.chat.messages ?? []);
@@ -279,9 +289,9 @@ export class AgentConversationService {
     await this.#startTurn(async () => {
       const active = this.#active() ?? (await this.#openNewSession(sessionTitle(value)));
       if (!active) return;
-      await this.#prepareTurn(active);
+      const selection = await this.#prepareTurn(active, entityIds);
       if (active.record.name === NEW_SESSION_NAME) active.record.name = sessionTitle(value);
-      await active.chat.sendMessage({ text: value });
+      await active.chat.sendMessage({ text: value, ...(selection.length ? { metadata: { selection } } : {}) });
     });
   }
 
@@ -294,7 +304,7 @@ export class AgentConversationService {
     const active = this.#active();
     if (!active || this.busy()) return;
     await this.#startTurn(async () => {
-      await this.#prepareTurn(active);
+      await this.#prepareTurn(active, lastSelectionIds(active.chat.messages));
       await active.chat.addToolOutput({ tool: ASK_USER_TOOL, toolCallId, output: option });
       await active.chat.sendMessage();
     });
@@ -313,7 +323,7 @@ export class AgentConversationService {
     const active = this.#active();
     if (!active || this.busy()) return;
     await this.#startTurn(async () => {
-      await this.#prepareTurn(active);
+      await this.#prepareTurn(active, lastSelectionIds(active.chat.messages));
       active.chat.clearError();
       await active.chat.regenerate();
     });
@@ -434,13 +444,18 @@ export class AgentConversationService {
     void this.#background(this.#persist(open));
   }
 
-  async #prepareTurn(open: OpenConversation): Promise<void> {
+  /** 备好这一轮随消息发送的数据，返回其中选中的实体：已经不在模型里的 ID 不发。 */
+  async #prepareTurn(open: OpenConversation, entityIds: readonly string[]): Promise<ChatEntityRef[]> {
     await this.#restoring;
     await this.#queue;
     this.#assertBranchModel(open.record.modelDesignId);
     const model = await this.#store.snapshot(open.record.modelDesignId);
     const edits = open.record.baseline ? describeChanges(diffSnapshots(open.record.baseline, model)) : [];
-    open.transport.setClientData({ model, edits });
+    const selection = selectedEntities(model, entityIds).map(({ id, name }) => ({ id, name }));
+    const data: AgentTurnData = { model, edits };
+    if (selection.length) data.selection = selection.map(entity => entity.id);
+    open.transport.setClientData({ ...data });
+    return selection;
   }
 
   #enqueue(open: OpenConversation, outputs: PendingToolOutput[]): void {

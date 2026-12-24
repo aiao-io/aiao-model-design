@@ -22,7 +22,7 @@ type RenderedBlock = Exclude<ChatMessageBlock, { kind: 'text' }> | { kind: 'text
 /**
  * AI 消息组件
  *
- * 用户消息是右侧气泡，按原文显示；助手消息不加头像与气泡，按发生顺序排列思考、正文、操作组与提问，
+ * 用户消息是右侧气泡，按原文显示，上方标出当时随消息发送的实体；助手消息不加头像与气泡，按发生顺序排列思考、正文、操作组与提问，
  * 本轮进行中时在末尾写明此刻在做什么。复制按钮常驻，触屏设备也能用，只复制正文。
  */
 @Component({
@@ -31,7 +31,23 @@ type RenderedBlock = Exclude<ChatMessageBlock, { kind: 'text' }> | { kind: 'text
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (isUser()) {
-      <div class="flex justify-end">
+      <div class="flex flex-col items-end gap-1">
+        @if (message().selection; as selection) {
+          <ul
+            class="flex max-w-[88%] flex-wrap justify-end gap-1"
+            [attr.aria-label]="t().ai.contextEntities"
+            data-role="user-selection"
+          >
+            @for (entity of selection; track entity.id) {
+              <li
+                class="border-base-300 text-base-content/70 max-w-full truncate rounded-md border px-2 py-0.5 text-xs"
+                [title]="entity.name"
+              >
+                {{ entity.name }}
+              </li>
+            }
+          </ul>
+        }
         <div
           class="bg-base-200 text-base-content max-w-[88%] rounded-2xl rounded-br-md px-3.5 py-2 text-sm leading-6 break-words whitespace-pre-wrap"
           [attr.aria-label]="t().ai.userRole"

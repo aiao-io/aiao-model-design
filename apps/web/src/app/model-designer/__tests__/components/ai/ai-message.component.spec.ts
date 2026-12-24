@@ -46,6 +46,22 @@ describe('AiMessageComponent', () => {
     expect(host.querySelector('lib-ai-tool-group')).toBeNull();
   });
 
+  it('用户消息标出当时选中的实体，名称按原文显示；没有选中时不显示', () => {
+    const selection = [
+      { id: 'e1', name: 'Order' },
+      { id: 'e2', name: '<b>Tag</b>' }
+    ];
+    const { host } = render({ id: 'u1', role: 'user', content: '加备注', selection });
+    const list = host.querySelector('[data-role="user-selection"]') as HTMLElement;
+    expect(list.getAttribute('aria-label')).toBe(ZH_TRANSLATIONS.ai.contextEntities);
+    expect([...list.querySelectorAll('li')].map(item => item.textContent?.trim())).toEqual(['Order', '<b>Tag</b>']);
+    expect(host.querySelector('[data-role="user"]')?.textContent).toBe('加备注');
+
+    TestBed.resetTestingModule();
+    const plain = render({ id: 'u2', role: 'user', content: '加备注' });
+    expect(plain.host.querySelector('[data-role="user-selection"]')).toBeNull();
+  });
+
   it('助手消息按块的顺序显示思考、正文、操作组与提问，正文按 Markdown 渲染', () => {
     const { host } = render({
       id: 'a1',
