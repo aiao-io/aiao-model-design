@@ -1,18 +1,20 @@
 import {
+  OnDeleteAction,
+  OnUpdateAction,
+  RelationKind,
   type EntityIndexMetadataOptions,
   type EntityMetadataOptions,
   type EntityPropertyMetadataOptions,
   type EntityRelationMetadataOptions,
   type KeyValuePropertyMetadata,
-  type OnDeleteAction,
-  type OnUpdateAction,
-  type PropertyType,
-  type RelationKind
+  type PropertyType
 } from '@aiao/rx';
-import { AiaoRxClientGenerator } from '@aiao/rx-client-generator';
+import { AiaoRxClientGenerator, NAMESPACE_PUBLIC } from '@aiao/rx-client-generator';
+import { TreeRepositoryGenerator } from '@aiao/rx-plugin-tree/generator';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { zipSync } from 'fflate';
+import type { CascadeAction, RelationKind as DesignRelationKind } from '../constants';
 import type { GeneratedFile, GenerateResult } from '../interfaces/designer.interface';
 import type { DesignEntity, DesignIndex, DesignProperty, DesignRelation } from '../models/index.js';
 import type { ClientDesignContract } from './client-package-adapter';
@@ -28,13 +30,18 @@ export class CodeGeneratorService {
   readonly #document = inject(DOCUMENT);
   readonly #platformId = inject(PLATFORM_ID);
 
-  /** 将单个实体及其属性、关系、索引转换为元数据选项 */
+  /**
+   * 将单个实体及其属性、关系、索引转换为元数据选项
+   *
+   * @param allRelations 整个模型的关系：设计里的关系用 ID 指向对端实体上的逆关系，生成器要的是它的名字
+   */
   toMetadataOptions(
     entity: DesignEntity,
     properties: DesignProperty[],
     relations: DesignRelation[],
     indexes: DesignIndex[],
     allEntities: DesignEntity[],
+    allRelations: DesignRelation[],
     childPropertiesMap?: Map<string, DesignProperty[]>
   ): EntityMetadataOptions {
     const name = this.#toPascalCase(entity.name);
@@ -47,7 +54,7 @@ export class CodeGeneratorService {
       extends: [entity.extendsBase],
       repository: entity.repositoryType,
       properties: properties.sort(compareSortOrder).map(p => this.#propertyToMetadata(p, childPropertiesMap)),
-      relations: relations.sort(compareSortOrder).map(r => this.#relationToMetadata(r, allEntities)),
+      relations: relations.sort(compareSortOrder).map(r => this.#relationToMetadata(r, allEntities, allRelations)),
       indexes: indexes.sort(compareSortOrder).map(i => this.#indexToMetadata(i, properties))
     };
   }
@@ -60,6 +67,7 @@ export class CodeGeneratorService {
     indexesMap: Map<string, DesignIndex[]>,
     childPropertiesMap?: Map<string, DesignProperty[]>
   ): EntityMetadataOptions[] {
+    const allRelations = [...relationsMap.values()].flat();
     return entities.map(entity =>
       this.toMetadataOptions(
         entity,
@@ -67,6 +75,7 @@ export class CodeGeneratorService {
         relationsMap.get(entity.id) ?? [],
         indexesMap.get(entity.id) ?? [],
         entities,
+        allRelations,
         childPropertiesMap
       )
     );
@@ -107,6 +116,8 @@ export class CodeGeneratorService {
   generate(metadataOptions: EntityMetadataOptions[]): GenerateResult {
     try {
       const generator = new AiaoRxClientGenerator();
+      // 生成器只内置普通 Repository；设计器还能选树实体，要自己装上插件的生成器
+      generator.registerRepositoryGenerator(new TreeRepositoryGenerator());
       for (const options of metadataOptions) {
         generator.addEntity(options);
       }
@@ -200,17 +211,28 @@ export class CodeGeneratorService {
     return base as EntityPropertyMetadataOptions;
   }
 
-  #relationToMetadata(r: DesignRelation, allEntities: DesignEntity[]): EntityRelationMetadataOptions {
+  /**
+   * 设计里的关系与生成器的约定有三处不同，这里逐一换算：
+   * - `relationKind`、级联动作存的是枚举的键（`ONE_TO_MANY`、`NO_ACTION`），生成器认枚举的值（`1:m`、`NO ACTION`）；
+   * - `mappedPropertyId` 是对端逆关系的 ID，生成器要逆关系的名字；
+   * - 命名空间只记在实体上。必须显式给出：省略时生成器按关系所在实体的命名空间去找目标实体。
+   */
+  #relationToMetadata(
+    r: DesignRelation,
+    allEntities: DesignEntity[],
+    allRelations: DesignRelation[]
+  ): EntityRelationMetadataOptions {
     const targetEntity = allEntities.find(e => e.id === r.mappedEntityId);
+    const inverse = allRelations.find(item => item.id === r.mappedPropertyId);
     const base = {
       name: this.#toCamelCase(r.name),
-      kind: r.relationKind as RelationKind,
+      kind: RelationKind[r.relationKind as DesignRelationKind],
       mappedEntity: targetEntity ? this.#toPascalCase(targetEntity.name) : ('' as Capitalize<string>),
-      mappedProperty: (r.mappedPropertyId || undefined) as EntityRelationMetadataOptions['mappedProperty'],
-      mappedNamespace: r.mappedNamespace ? this.#toLowerCase(r.mappedNamespace) : undefined,
+      mappedProperty: inverse ? this.#toCamelCase(inverse.name) : undefined,
+      mappedNamespace: this.#toLowerCase(targetEntity?.entityNamespace || NAMESPACE_PUBLIC),
       columnName: r.columnName ?? undefined,
-      onDelete: r.onDeleteAction ? (r.onDeleteAction as OnDeleteAction) : undefined,
-      onUpdate: r.onUpdateAction ? (r.onUpdateAction as OnUpdateAction) : undefined
+      onDelete: r.onDeleteAction ? OnDeleteAction[r.onDeleteAction as CascadeAction] : undefined,
+      onUpdate: r.onUpdateAction ? OnUpdateAction[r.onUpdateAction as CascadeAction] : undefined
     };
     return base as EntityRelationMetadataOptions;
   }

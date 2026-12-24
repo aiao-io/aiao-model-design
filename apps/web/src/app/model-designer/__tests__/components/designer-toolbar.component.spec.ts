@@ -47,11 +47,25 @@ describe('DesignerToolbarComponent', () => {
     );
   });
 
-  it('生成代码暂时不可用：桌面工具栏与窄屏菜单都没有它的入口，生成 SQL 照常保留', () => {
-    const { host } = render({});
-    const labels = [...host.querySelectorAll('button')].map(button => button.textContent?.trim());
-    expect(labels).not.toContain(DEFAULT_TRANSLATIONS.toolbar.generate);
-    expect(labels.filter(label => label === DEFAULT_TRANSLATIONS.toolbar.generateSql)).toHaveLength(2);
+  it('桌面工具栏与窄屏菜单各有一个生成代码和生成 SQL 的入口，点哪个发哪个事件', () => {
+    const { fixture, host } = render({});
+    const generateCode = vi.fn();
+    const generateSql = vi.fn();
+    fixture.componentInstance.generateCode.subscribe(generateCode);
+    fixture.componentInstance.generateSql.subscribe(generateSql);
+    const buttons = [...host.querySelectorAll('button')];
+    const withLabel = (label: string) => buttons.filter(button => button.textContent?.trim() === label);
+
+    const codeButtons = withLabel(DEFAULT_TRANSLATIONS.toolbar.generate);
+    expect(codeButtons).toHaveLength(2);
+    codeButtons.forEach(button => button.click());
+    expect(generateCode).toHaveBeenCalledTimes(2);
+    expect(generateSql).not.toHaveBeenCalled();
+
+    const sqlButtons = withLabel(DEFAULT_TRANSLATIONS.toolbar.generateSql);
+    expect(sqlButtons).toHaveLength(2);
+    sqlButtons.forEach(button => button.click());
+    expect(generateSql).toHaveBeenCalledTimes(2);
   });
 
   it('should emit generateSql', () => {

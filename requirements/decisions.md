@@ -106,3 +106,8 @@ AI 面板的界面交互（2026-12-14，[MODEL-US-105](stories/agent/MODEL-US-10
 
 - **改动**：工具栏去掉「生成代码」的两个入口（桌面工具栏按钮、窄屏「更多」菜单项），以及只为它们存在的 `generateCode` 输出和设计器模板上的绑定。代码生成本身（`CodeGeneratorService`、`designer-generate.ts`、代码预览）与「生成代码」文案保留；「生成 SQL」不受影响。
 - **何时恢复**：生成代码可用后，给工具栏加回 `generateCode` 输出与两个入口，在设计器模板上重新绑定 `state.onGenerate()`。
+- **已恢复**（2026-12-24）：两个入口、`generateCode` 输出和模板绑定都已加回，范围是预览和下载 ZIP。标题保留，免得已有链接失效。
+  - **坏在哪里**（2026-12-24 在正式构建的 Chromium 里复现）：没有关系的普通实体能生成；带关系或树实体的模型，预览里只有一条错误。原因不在浏览器，也不在 `@aiao/rx-client-generator`，而在 `CodeGeneratorService` 把设计数据交给生成器时没有换算：`mappedPropertyId` 是对端逆关系的 ID，却当成属性名传了过去；关系类型与级联动作存的是枚举的键（`ONE_TO_MANY`、`NO_ACTION`），生成器认枚举的值（`1:m`、`NO ACTION`）；目标实体的命名空间没有传；树实体要用的 `TreeRepositoryGenerator` 没有注册。单元测试把生成器换成了桩，桩接受任何元数据，所以没有发现。
+  - **同时收紧的校验**：映射属性指向已删除的关系、或不是逆关系的关系时，模型校验报「关系必须指定映射属性」，不再带着它去生成代码。
+  - **怎么防止再坏**：[code-generation.spec.ts](../apps/web-e2e/src/code-generation.spec.ts) 在正式构建的 Chromium 里建模型、生成、下载 ZIP 并解包；[code-generator.generated-code.spec.ts](../apps/web/src/app/model-designer/__tests__/services/code-generator.generated-code.spec.ts) 用真实的生成器核对换算。
+  - **仍然没有的**：下载客户端包（tgz）和发布 npm 包。Worker 没有对应接口，应用也没有注入 `CLIENT_PACKAGE_ADAPTER`，预览里不显示这两个按钮。

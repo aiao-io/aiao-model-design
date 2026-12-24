@@ -189,17 +189,15 @@ export class ModelValidatorService {
     const inverseKind = INVERSE_RELATION_KIND[rel.relationKind as RelationKind];
     if (!inverseKind || !targetEntity) return errs;
 
-    const isSelfInverse =
-      rel.mappedEntityId === entity.id && inverseKind === rel.relationKind && rel.mappedPropertyId === rel.id;
-    const hasInverse = allRelations.some(
-      r =>
-        r.id !== rel.id &&
-        r.designEntityId === rel.mappedEntityId &&
-        r.mappedEntityId === entity.id &&
-        r.relationKind === inverseKind
+    const inverses = allRelations.filter(
+      r => r.designEntityId === rel.mappedEntityId && r.mappedEntityId === entity.id && r.relationKind === inverseKind
     );
-    if (!hasInverse && !isSelfInverse) {
+    const mapped = inverses.find(r => r.id === rel.mappedPropertyId);
+    if (!mapped && !inverses.some(r => r.id !== rel.id)) {
       errs.push('validation.missingInverseRelation');
+    } else if (!mapped && rel.mappedPropertyId) {
+      // 指定过、但那条关系已删除或不是这条关系的逆关系：照它生成的代码会映射到错误的属性
+      errs.push('validation.relationMustSpecifyMappedPropertyId');
     }
 
     return errs;

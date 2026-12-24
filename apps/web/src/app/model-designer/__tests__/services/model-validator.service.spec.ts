@@ -241,11 +241,39 @@ describe('ModelValidatorService', () => {
         ['e2', [makeProperty('p2', 'title')]]
       ]);
       const relations = new Map([
-        ['e1', [makeRelation('r1', 'posts', 'ONE_TO_MANY', 'e2', 'e1', 'user')]],
-        ['e2', [makeRelation('r2', 'user', 'MANY_TO_ONE', 'e1', 'e2', 'posts')]]
+        ['e1', [makeRelation('r1', 'posts', 'ONE_TO_MANY', 'e2', 'e1', 'r2')]],
+        ['e2', [makeRelation('r2', 'user', 'MANY_TO_ONE', 'e1', 'e2', 'r1')]]
       ]);
       const result = service.validateModel(entities, properties, relations);
       expect(result.relationErrors.has('r1')).toBe(false);
+      expect(result.relationErrors.has('r2')).toBe(false);
+    });
+
+    it('映射属性指向已删除的关系或不是逆关系的关系时报错，不带着它去生成代码', () => {
+      const entities = [makeEntity('e1', 'User'), makeEntity('e2', 'Post')];
+      const properties = new Map([
+        ['e1', [makeProperty('p1', 'name')]],
+        ['e2', [makeProperty('p2', 'title')]]
+      ]);
+      const relations = new Map([
+        [
+          'e1',
+          [
+            makeRelation('r1', 'posts', 'ONE_TO_MANY', 'e2', 'e1', 'deleted'),
+            makeRelation('r3', 'drafts', 'ONE_TO_MANY', 'e2', 'e1', 'r4')
+          ]
+        ],
+        [
+          'e2',
+          [
+            makeRelation('r2', 'user', 'MANY_TO_ONE', 'e1', 'e2', 'r1'),
+            makeRelation('r4', 'reviewers', 'MANY_TO_MANY', 'e1', 'e2', 'r3')
+          ]
+        ]
+      ]);
+      const result = service.validateModel(entities, properties, relations);
+      expect(result.relationErrors.get('r1')).toEqual(['validation.relationMustSpecifyMappedPropertyId']);
+      expect(result.relationErrors.get('r3')).toEqual(['validation.relationMustSpecifyMappedPropertyId']);
       expect(result.relationErrors.has('r2')).toBe(false);
     });
 

@@ -79,6 +79,12 @@
         </button>
       </li>
       <li>
+        <button (click)="generateCode.emit(); closeMobileActions(mobileActions)" type="button">
+          <lucide-icon class="h-4 w-4" [img]="Code2" aria-hidden="true" />
+          {{ t().toolbar.generate }}
+        </button>
+      </li>
+      <li>
         <button (click)="generateSql.emit(); closeMobileActions(mobileActions)" type="button">
           <lucide-icon class="h-4 w-4" [img]="FileCode2" aria-hidden="true" />
           {{ t().toolbar.generateSql }}
@@ -161,6 +167,9 @@
   </button>
 
   <div class="divider divider-horizontal mx-0.5 h-5 self-center"></div>
+  <button class="btn btn-ghost btn-xs" (click)="generateCode.emit()" type="button">
+    {{ t().toolbar.generate }}
+  </button>
   <button class="btn btn-ghost btn-xs" (click)="generateSql.emit()" type="button">
     {{ t().toolbar.generateSql }}
   </button>
