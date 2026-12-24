@@ -5,7 +5,7 @@ import { KEYVALUE_SUB_TYPES, type PropertyType } from '../constants';
 import { DesignIndex, DesignProperty } from '../models/index.js';
 import { DesignEntityService } from './design-entity.service';
 import { DesignIndexService } from './design-index.service';
-import { compareSortOrder, nextSortOrder, optimisticUpdate, reorderItems } from './entity-utils';
+import { compareSortOrder, leavesKeyValue, nextSortOrder, optimisticUpdate, reorderItems } from './entity-utils';
 import { firstQueryError } from './lazy-query';
 
 /**
@@ -111,8 +111,8 @@ export class DesignPropertyService {
       }
     }
 
-    // keyValue 类型变更为非 keyValue 时，级联删除所有子属性（同一事务）
-    if (changes.propertyType && property.propertyType === 'keyValue' && changes.propertyType !== 'keyValue') {
+    // 同一个事务里删除子属性；智能体写入走 model-ops-writer.ts，规则相同
+    if (leavesKeyValue(property.propertyType, changes.propertyType)) {
       const children = this.#allProperties().filter(p => p.parentId === id);
       // 从 enum 切换走时清理 enumValues
       if (changes.propertyType !== 'enum') {

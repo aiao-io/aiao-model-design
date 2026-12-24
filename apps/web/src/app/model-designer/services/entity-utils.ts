@@ -86,3 +86,8 @@ export async function reorderItems<T extends EntityBase & { sortOrder: string }>
     throw e;
   }
 }
+
+/** 属性是否从 keyValue 改成了别的类型：子属性从此没有意义，要在同一个事务里一并删除。 */
+export function leavesKeyValue(current: string, next: string | undefined): boolean {
+  return current === 'keyValue' && next !== undefined && next !== 'keyValue';
+}

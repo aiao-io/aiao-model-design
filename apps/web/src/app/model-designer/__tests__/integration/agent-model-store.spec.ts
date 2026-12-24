@@ -27,6 +27,7 @@ const P_TOTAL = '00000000-0000-4000-8000-000000000007' as const;
 const R_ORDERS = '00000000-0000-4000-8000-000000000008' as const;
 const R_CUSTOMER = '00000000-0000-4000-8000-000000000009' as const;
 const I_CODE = '00000000-0000-4000-8000-000000000010' as const;
+const P_SETTINGS = '00000000-0000-4000-8000-000000000011' as const;
 
 const property = (id: string, name: string) => ({
   id,
@@ -171,6 +172,69 @@ describe('智能体操作写入与模型快照（真实 AiaoRx）', () => {
     const order = (await loadModelSnapshot(designId)).entities[1];
     expect(order.properties.map(item => item.name)).toEqual(['total']);
     expect(order.indexes).toEqual([]);
+  });
+
+  describe('keyValue 属性的子属性', () => {
+    const names = async () => {
+      const where = {
+        combinator: 'and' as const,
+        rules: [{ field: 'designEntityId', operator: '=' as const, value: CUSTOMER }]
+      };
+      return (await firstValueFrom(DesignProperty.find({ where }))).map(item => item.name).sort();
+    };
+
+    beforeEach(async () => {
+      await writeModelOps(rx, designId, [
+        ...createShop,
+        {
+          op: 'addProperty',
+          entityId: CUSTOMER,
+          property: { ...property(P_SETTINGS, 'settings'), propertyType: 'keyValue' }
+        }
+      ]);
+      for (const name of ['theme', 'locale']) {
+        const child = new DesignProperty({ name, propertyType: 'string', designEntityId: CUSTOMER });
+        child.parentId = P_SETTINGS;
+        await child.save();
+      }
+      expect(await names()).toEqual(['locale', 'name', 'settings', 'theme']);
+    });
+
+    it('改成别的类型时一并删除', async () => {
+      await writeModelOps(rx, designId, [
+        { op: 'updateProperty', entityId: CUSTOMER, propertyId: P_SETTINGS, changes: { propertyType: 'json' } }
+      ]);
+      expect(await names()).toEqual(['name', 'settings']);
+      expect((await loadModelSnapshot(designId)).entities[0].properties[1]).toMatchObject({
+        name: 'settings',
+        propertyType: 'json'
+      });
+    });
+
+    it.each([
+      ['只改名', { name: 'preferences' }],
+      ['类型仍是 keyValue', { name: 'preferences', propertyType: 'keyValue' as const }]
+    ])('%s时保留', async (_name, changes) => {
+      await writeModelOps(rx, designId, [
+        { op: 'updateProperty', entityId: CUSTOMER, propertyId: P_SETTINGS, changes }
+      ]);
+      expect(await names()).toEqual(['locale', 'name', 'preferences', 'theme']);
+    });
+
+    it('同一批里别的操作失败时不删除', async () => {
+      await expect(
+        writeModelOps(rx, designId, [
+          { op: 'updateProperty', entityId: CUSTOMER, propertyId: P_SETTINGS, changes: { propertyType: 'json' } },
+          { op: 'updateEntity', entityId: GHOST, changes: { name: 'Ghost' } }
+        ])
+      ).rejects.toThrow(GHOST);
+      expect(await names()).toEqual(['locale', 'name', 'settings', 'theme']);
+    });
+
+    it('删除父属性时一并删除', async () => {
+      await writeModelOps(rx, designId, [{ op: 'removeProperty', entityId: CUSTOMER, propertyId: P_SETTINGS }]);
+      expect(await names()).toEqual(['name']);
+    });
   });
 
   it('批次里有一条找不到目标时整批都不写入', async () => {
