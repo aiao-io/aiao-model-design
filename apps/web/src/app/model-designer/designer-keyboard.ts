@@ -8,6 +8,47 @@ function isEditing(e: KeyboardEvent): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 }
 
+/** 按钮、链接、标签页、菜单项等可操作的元素：原生标签，以及自绘部件的 ARIA 角色 */
+const OPERABLE = [
+  'button',
+  'a[href]',
+  'summary',
+  ...[
+    'button',
+    'link',
+    'tab',
+    'menuitem',
+    'menuitemcheckbox',
+    'menuitemradio',
+    'option',
+    'listbox',
+    'combobox',
+    'checkbox',
+    'radio',
+    'switch',
+    'slider',
+    'treeitem'
+  ].map(role => `[role="${role}"]`)
+].join(',');
+
+/**
+ * 按键是否归焦点所在的元素自己处理：输入框要用空格和退格编辑，按钮要用空格触发。
+ *
+ * 画布不会取得焦点，点画布后焦点在 `body` 上，所以不影响画布快捷键。
+ */
+function belongsToTarget(e: KeyboardEvent): boolean {
+  return isEditing(e) || (e.target instanceof Element && e.target.matches(OPERABLE));
+}
+
+/**
+ * 鼠标点击后让焦点离开按钮，接下来的按键归画布；键盘触发的点击（`detail` 为 0）保留焦点。
+ *
+ * 用在点完紧接着要按画布快捷键的按钮上：点「框选模式」后按住空格平移，点导航里的实体后按 Delete 删除。
+ */
+export function releasePointerFocus(event: MouseEvent): void {
+  if (event.detail > 0) (event.currentTarget as HTMLElement).blur();
+}
+
 /** 键盘事件处理上下文 */
 export interface KeyboardContext {
   interactionMode: () => InteractionMode;
@@ -29,9 +70,9 @@ export interface SpaceHoldState {
   tempModeBeforeSpace?: InteractionMode;
 }
 
-/** 处理 keydown 事件：Space 临时模式切换、Undo/Redo、Delete */
+/** 处理 keydown 事件：Space 临时模式切换、Undo/Redo、Delete；焦点在可操作的元素上时不处理 Space 与 Delete */
 export function handleKeydown(e: KeyboardEvent, ctx: KeyboardContext, state: SpaceHoldState): void {
-  if (e.code === 'Space' && !state.isSpacePressed && !isEditing(e)) {
+  if (e.code === 'Space' && !state.isSpacePressed && !belongsToTarget(e)) {
     state.isSpacePressed = true;
     state.tempModeBeforeSpace = ctx.interactionMode();
     if (state.tempModeBeforeSpace === 'select') {
@@ -64,7 +105,7 @@ export function handleKeydown(e: KeyboardEvent, ctx: KeyboardContext, state: Spa
   }
 
   // Delete/Backspace：仅在画布模式下删除实体，表格模式下由表格内部处理
-  if ((e.key === 'Delete' || e.key === 'Backspace') && !isEditing(e) && ctx.viewMode() === 'canvas') {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && !belongsToTarget(e) && ctx.viewMode() === 'canvas') {
     const ids = [...ctx.selectedEntityIds()];
     if (ids.length > 0) {
       e.preventDefault();

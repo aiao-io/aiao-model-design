@@ -68,7 +68,7 @@
                       <button
                         class="min-h-11 pr-14 lg:min-h-0"
                         [class.menu-active]="selectedEntityIds().has(entity.id)"
-                        (click)="onEntityClick(entity.id)"
+                        (click)="onEntityClick(entity.id); releasePointerFocus($event)"
                       >
                         <lucide-icon class="h-3.5 w-3.5 opacity-80" [img]="Table2" aria-hidden="true" />
                         <span class="truncate">{{ entity.name }}</span>

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { Folder, LucideAngularModule, Pencil, Plus, Table2, Trash2 } from 'lucide-angular';
+import { releasePointerFocus } from '../../designer-keyboard';
 import { MODEL_DESIGNER_TRANSLATIONS } from '../../i18n/translations';
 import type { DesignEntity, ModelDesign } from '../../models/index.js';
 import { ModelSwitcherComponent } from '../model-switcher/model-switcher.component';
@@ -24,6 +25,7 @@ export class SchemaNavigatorComponent {
   protected readonly Plus = Plus;
   protected readonly Table2 = Table2;
   protected readonly Trash2 = Trash2;
+  protected readonly releasePointerFocus = releasePointerFocus;
 
   protected readonly t = inject(MODEL_DESIGNER_TRANSLATIONS);
   readonly entities = input.required<DesignEntity[]>();

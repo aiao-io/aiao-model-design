@@ -15,6 +15,7 @@ import { Lasso, LucideAngularModule, MousePointer } from 'lucide-angular';
 import { CanvasViewComponent } from '../components/canvas/canvas-view.component';
 import { EntityPanelComponent } from '../components/panels/entity-panel.component';
 import { SelectionSummaryComponent } from '../components/panels/selection-summary.component';
+import { releasePointerFocus } from '../designer-keyboard';
 import { MODEL_DESIGNER_TRANSLATIONS } from '../i18n';
 import { MODEL_DESIGNER_CONFIG } from '../interfaces/designer.interface';
 import { DesignerStateService } from '../services/designer-state.service';
@@ -36,7 +37,7 @@ import { DesignerStateService } from '../services/designer-state.service';
             class="join-item btn btn-sm"
             [class.btn-primary]="state.interactionMode() === 'move'"
             [title]="t().toolbar.singleSelectMode"
-            (click)="state.toggleInteractionMode('move')"
+            (click)="state.toggleInteractionMode('move'); releasePointerFocus($event)"
           >
             <lucide-icon class="h-4 w-4" [img]="MousePointer" />
           </button>
@@ -44,7 +45,7 @@ import { DesignerStateService } from '../services/designer-state.service';
             class="join-item btn btn-sm"
             [class.btn-primary]="state.interactionMode() === 'select'"
             [title]="t().toolbar.rubberSelectMode"
-            (click)="state.toggleInteractionMode('select')"
+            (click)="state.toggleInteractionMode('select'); releasePointerFocus($event)"
           >
             <lucide-icon class="h-4 w-4" [img]="Lasso" />
           </button>
@@ -128,6 +129,7 @@ export default class CanvasPage {
   protected readonly t = inject(MODEL_DESIGNER_TRANSLATIONS);
   protected readonly state = inject(DesignerStateService);
   protected readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  protected readonly releasePointerFocus = releasePointerFocus;
   readonly MousePointer = MousePointer;
   readonly Lasso = Lasso;
 
