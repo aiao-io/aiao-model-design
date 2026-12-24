@@ -202,7 +202,7 @@ describe('DesignEntityService', () => {
         { id: 'e2', name: 'Order', modelDesignId: 'design-1', save: vi.fn() }
       );
 
-      await expect(service.update('e2', { tableName: 'user_profile' })).rejects.toThrow(
+      await expect(service.update('e2', { tableName: 'UserProfile' })).rejects.toThrow(
         'validation.tableNameAlreadyExists'
       );
       expect(mockState.entities[1]['tableName']).toBeUndefined();
