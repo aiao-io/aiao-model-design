@@ -21,6 +21,9 @@ gitShallowHosts:
 # 只保留在本仓库锁文件里有匹配包、且不与直接依赖重复的覆盖（多为 rxdb 单仓带来的传递依赖安全下限）。
 # 直接依赖不要再在这里钉精确版本：overrides 优先于 package.json，Dependabot 只改 package.json，钉了升级就不生效。
 overrides:
+  # @aiao/rx-client-generator 0.0.31 依赖 glob 13，那条版本线没有安全修复；生成器只用 Glob / glob / hasMagic 三个导出，14 里都还在，
+  # CI 的「Generated models drift check」会真跑一遍生成器。上游升到 14.0.6 以上后删掉这条。
+  '@aiao/rx-client-generator>glob': ^14.0.9
   '@babel/core@7': ^7.29.7
   '@codemirror/language': ^6.13.1
   '@codemirror/state': ^6.7.6
@@ -39,6 +42,8 @@ overrides:
   # 1.0.1 保留 RoughJS 使用的曲线实现和子路径。
   'points-on-path@0.2.1>points-on-curve': 1.0.1
   'roughjs@4.6.6>points-on-curve': 1.0.1
+  # Nx 24.1.1 及其插件精确依赖 11.0.8，升到修复了安全告警的补丁版本。
+  minimatch@11.0.8: 11.0.13
   proxy-addr@2: ^2.0.8
   qs: ^6.16.0
   sass-embedded: 1.104.1

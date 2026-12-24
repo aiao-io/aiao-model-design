@@ -9,7 +9,7 @@ x-logging: &logging-config
 
 services:
   webapp:
-    image: ghcr.io/triggerdotdev/trigger.dev:v4.9.7@sha256:c3c07daa5219a93eaaa5b9c2ca2caa5b266fa03bbdeb16da4eb09aa0486f2e90
+    image: ghcr.io/triggerdotdev/trigger.dev:v4.9.9@sha256:6fa4beab3e69649397124fc22d4e0a801093e514aaad2df16f72a5d843aa3cc1
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -183,7 +183,7 @@ services:
       start_period: 10s
 
   clickhouse:
-    # 版本线跟随 trigger.dev 上游该版本的 compose（v4.9.7 为 26.2），随 trigger 组一起手工升级。
+    # 版本线跟随 trigger.dev 上游该版本的 compose（v4.9.9 为 26.2），随 trigger 组一起手工升级。
     image: clickhouse/clickhouse-server:26.2.19.43@sha256:c2f2605585899d5103a0447daadbc0005f362200d5f0fcca7f40db3ca0dd36dd
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
@@ -277,7 +277,7 @@ services:
   # basin always matches the basin the webapp targets. s2-lite is distroless (no
   # shell), so a tiny init container writes the spec into a shared volume first.
   s2-init:
-    image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    image: busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
     restart: 'no'
     logging: *logging-config
     environment:
@@ -307,7 +307,7 @@ services:
   # Runs as root so it can write to the named volume; storage lives in SlateDB
   # under /data, and the basin is created on startup from the generated spec.
   s2:
-    # digest 与 trigger.dev 上游该版本的 compose 一致（v4.9.7 钉 0.33.0），0.x 的小版本也常带存储格式变更，随 trigger 组一起手工升级。
+    # digest 与 trigger.dev 上游该版本的 compose 一致（v4.9.9 钉 0.33.0），0.x 的小版本也常带存储格式变更，随 trigger 组一起手工升级。
     image: ghcr.io/s2-streamstore/s2:0.33.0@sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
