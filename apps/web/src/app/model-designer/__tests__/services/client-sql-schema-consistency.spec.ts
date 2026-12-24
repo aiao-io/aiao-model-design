@@ -1,4 +1,5 @@
 import { ENTITY_BASE_METADATA_OPTIONS, transitionMetadata } from '@aiao/rx';
+import { TREE_ADJACENCY_LIST_ENTITY_BASE_OPTIONS } from '@aiao/rx-plugin-tree';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import type { DesignEntity, DesignProperty, DesignRelation } from '../../models/index.js';
@@ -114,5 +115,37 @@ describe('client and SQL schema consistency', () => {
       ...(runtime.foreignKeyColumnNames ?? [])
     ]);
     expect(comments?.foreignKeys.map(foreignKey => foreignKey.column)).toEqual(['postId', 'pinnedOnId', 'origin_id']);
+  });
+
+  it.each([
+    ['EntityBase', [ENTITY_BASE_METADATA_OPTIONS]],
+    ['TreeEntityBase', [TREE_ADJACENCY_LIST_ENTITY_BASE_OPTIONS, ENTITY_BASE_METADATA_OPTIONS]]
+  ])('creates the same table as the runtime for a %s entity without a table name', (extendsBase, bases) => {
+    TestBed.configureTestingModule({ providers: [CodeGeneratorService] });
+    const service = TestBed.inject(CodeGeneratorService);
+    const entity = { id: 'category', name: 'BlogCategory', extendsBase } as unknown as DesignEntity;
+    const properties = [{ id: 'p1', name: 'title', propertyType: 'string' }] as unknown as DesignProperty[];
+
+    const runtime = transitionMetadata(service.toMetadataOptions(entity, properties, [], [], [entity], []), bases);
+    const [table] = designToSqlSchema({
+      entities: [entity],
+      properties,
+      relations: [],
+      indexes: [],
+      propertyEntityIds: { p1: 'category' }
+    }).tables;
+
+    expect(table.name).toBe(runtime.tableName);
+    expect(table.columns.map(column => column.name)).toEqual([
+      ...[...runtime.propertyMap.values()].map(property => property.columnName),
+      ...(runtime.foreignKeyColumnNames ?? [])
+    ]);
+    expect(table.foreignKeys.map(({ column, refTable, onDelete }) => ({ column, refTable, onDelete }))).toEqual(
+      runtime.foreignKeyRelations.map((relation, index) => ({
+        column: runtime.foreignKeyColumnNames?.[index],
+        refTable: relation.mappedEntity,
+        onDelete: relation.onDelete
+      }))
+    );
   });
 });

@@ -103,7 +103,7 @@ describe('designToSqlSchema + generateCreateSql', () => {
     expect(result.sql).toContain('"user" text NOT NULL');
   });
 
-  it('snake_cases the table and keeps the property name as the column when overrides are absent', () => {
+  it('uses the entity and property names as they are when overrides are absent', () => {
     const schema = designToSqlSchema({
       entities: [{ id: 'e1', name: 'BlogPost' }],
       properties: [{ id: 'p1', name: 'publishedAt', propertyType: 'date', isRequired: true }],
@@ -111,7 +111,7 @@ describe('designToSqlSchema + generateCreateSql', () => {
       indexes: [{ id: 'i1', propertyIds: ['p1'], designEntityId: 'e1' }],
       propertyEntityIds: { p1: 'e1' }
     });
-    expect(schema.tables[0].name).toBe('blog_post');
+    expect(schema.tables[0].name).toBe('BlogPost');
     expect(schema.tables[0].columns.some(c => c.name === 'publishedAt')).toBe(true);
     expect(schema.tables[0].indexes[0].columns).toEqual(['publishedAt']);
   });
@@ -143,6 +143,27 @@ describe('designToSqlSchema + generateCreateSql', () => {
 
     expect(posts?.foreignKeys.map(fk => fk.column)).toEqual(['authorId', 'reviewerId']);
     expect(new Set(posts?.foreignKeys.map(fk => fk.name)).size).toBe(2);
+  });
+
+  it('lets a tree entity replace the inherited parent relation, as the runtime does', () => {
+    const [table] = designToSqlSchema({
+      entities: [{ id: 'e1', name: 'Category', extendsBase: 'TreeEntityBase' }],
+      properties: [],
+      relations: [
+        {
+          id: 'r1',
+          name: 'parent',
+          relationKind: 'MANY_TO_ONE',
+          designEntityId: 'e1',
+          mappedEntityId: 'e1',
+          onDeleteAction: 'SET_NULL'
+        }
+      ],
+      indexes: [],
+      propertyEntityIds: {}
+    }).tables;
+
+    expect(table.foreignKeys.map(({ column, onDelete }) => [column, onDelete])).toEqual([['parentId', 'SET NULL']]);
   });
 
   it.each([

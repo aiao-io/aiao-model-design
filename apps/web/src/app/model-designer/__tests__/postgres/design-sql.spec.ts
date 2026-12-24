@@ -145,6 +145,36 @@ describe('生成的 SQL 在 PostgreSQL 上执行', () => {
     ]);
   });
 
+  it('树实体引用自己，又被别的实体引用；没填表名时用实体名', () => {
+    const [root, child, post] = [POST, MOVED_POST, COMMENT];
+    const input: DesignSqlInput = {
+      entities: [
+        { id: 'post', name: 'Post' },
+        { id: 'category', name: 'Category', extendsBase: 'TreeEntityBase' }
+      ],
+      relations: [belongsTo('category', 'category', { designEntityId: 'post', onDeleteAction: 'SET_NULL' })],
+      properties: [],
+      indexes: [],
+      propertyEntityIds: {}
+    };
+
+    const rows = execute(
+      input,
+      `INSERT INTO "Category" (${BASE_COLUMNS}, "parentId") VALUES ('${root}', now(), now(), NULL);
+       INSERT INTO "Category" (${BASE_COLUMNS}, "parentId") VALUES ('${child}', now(), now(), '${root}');
+       INSERT INTO "Post" (${BASE_COLUMNS}, "categoryId") VALUES ('${post}', now(), now(), '${child}');
+       SELECT jsonb_build_array(p."categoryId", c."parentId") FROM "Post" p JOIN "Category" c ON c.id = p."categoryId";
+       DELETE FROM "Category" WHERE id = '${root}';
+       SELECT jsonb_build_array((SELECT count(*) FROM "Category"), "categoryId") FROM "Post";`
+    );
+
+    // 删掉根节点，子节点跟着删，引用子节点的文章清空外键
+    expect(rows).toEqual([
+      [child, root],
+      [0, null]
+    ]);
+  });
+
   it('默认值按属性类型写入', () => {
     const defaults: [name: string, propertyType: string, defaultValue: string, stored: unknown][] = [
       ['answer', 'string', '42', '42'],

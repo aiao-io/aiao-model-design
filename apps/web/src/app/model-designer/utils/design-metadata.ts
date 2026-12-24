@@ -9,6 +9,11 @@ import type { CascadeAction, PropertyType } from '../constants';
 /** 值就是文本的属性类型：默认值照原样用，`42`、`true` 也是字符串。 */
 const TEXT_TYPES: ReadonlySet<string> = new Set<PropertyType>(['uuid', 'string', 'enum', 'date']);
 
+/** 实体在生成代码里的名字：首字母大写。没填表名时，运行时也用它当表名。 */
+export function toEntityName(name: string): Capitalize<string> {
+  return (name.charAt(0).toUpperCase() + name.slice(1)) as Capitalize<string>;
+}
+
 /** 属性与关系在生成代码里的名字：首字母小写。 */
 export function toMemberName(name: string): Uncapitalize<string> {
   return (name.charAt(0).toLowerCase() + name.slice(1)) as Uncapitalize<string>;

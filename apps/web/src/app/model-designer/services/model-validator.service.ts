@@ -43,8 +43,9 @@ export class ModelValidatorService {
     if (explicitTableName && !TABLE_NAME_PATTERN.test(explicitTableName)) {
       errors.push('validation.tableNameInvalid');
     }
-    const tableName = resolveTableName(entity);
-    const tableNameExists = siblingEntities.some(item => resolveTableName(item) === tableName);
+    // 客户端本地的 SQLite 不区分表名大小写，`User` 与 `user` 会是同一张表
+    const tableName = resolveTableName(entity).toLowerCase();
+    const tableNameExists = siblingEntities.some(item => resolveTableName(item).toLowerCase() === tableName);
     if (tableNameExists) errors.push('validation.tableNameAlreadyExists');
     return { valid: errors.length === 0, errors };
   }

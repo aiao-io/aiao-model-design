@@ -156,7 +156,8 @@ describe('ModelValidatorService', () => {
     });
 
     it('MUST reject duplicate resolved SQL table names', () => {
-      const entities = [makeEntity('e1', 'UserProfile'), makeEntity('e2', 'Account', 'user_profile')];
+      // PostgreSQL 区分带引号的大小写，客户端本地的 SQLite 不区分，只差大小写也算重名
+      const entities = [makeEntity('e1', 'UserProfile'), makeEntity('e2', 'Account', 'userprofile')];
       const properties = new Map([
         ['e1', [makeProperty('p1', 'name')]],
         ['e2', [makeProperty('p2', 'email')]]

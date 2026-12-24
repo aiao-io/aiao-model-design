@@ -15,7 +15,13 @@ import { zipSync } from 'fflate';
 import type { RelationKind as DesignRelationKind } from '../constants';
 import type { GeneratedFile, GenerateResult } from '../interfaces/designer.interface';
 import type { DesignEntity, DesignIndex, DesignProperty, DesignRelation } from '../models/index.js';
-import { parseDefaultValue, toMemberName, toOnDeleteAction, toOnUpdateAction } from '../utils/design-metadata';
+import {
+  parseDefaultValue,
+  toEntityName,
+  toMemberName,
+  toOnDeleteAction,
+  toOnUpdateAction
+} from '../utils/design-metadata';
 import type { ClientDesignContract } from './client-package-adapter';
 import { compareSortOrder } from './entity-utils';
 
@@ -43,7 +49,7 @@ export class CodeGeneratorService {
     allRelations: DesignRelation[],
     childPropertiesMap?: Map<string, DesignProperty[]>
   ): EntityMetadataOptions {
-    const name = this.#toPascalCase(entity.name);
+    const name = toEntityName(entity.name);
     const namespace = entity.entityNamespace ? this.#toLowerCase(entity.entityNamespace) : undefined;
     return {
       name,
@@ -89,7 +95,7 @@ export class CodeGeneratorService {
   ): ClientDesignContract {
     return {
       entities: entities.map(entity => ({
-        name: this.#toPascalCase(entity.name),
+        name: toEntityName(entity.name),
         ...(entity.entityNamespace ? { namespace: this.#toLowerCase(entity.entityNamespace) } : {}),
         ...(entity.tableName ? { tableName: entity.tableName } : {}),
         properties: (propertiesMap.get(entity.id) ?? []).map(property => ({
@@ -228,7 +234,7 @@ export class CodeGeneratorService {
     const base = {
       name: toMemberName(r.name),
       kind: RelationKind[r.relationKind as DesignRelationKind],
-      mappedEntity: targetEntity ? this.#toPascalCase(targetEntity.name) : ('' as Capitalize<string>),
+      mappedEntity: targetEntity ? toEntityName(targetEntity.name) : ('' as Capitalize<string>),
       mappedProperty: inverse ? toMemberName(inverse.name) : undefined,
       mappedNamespace: this.#toLowerCase(targetEntity?.entityNamespace || NAMESPACE_PUBLIC),
       columnName: r.columnName ?? undefined,
@@ -240,7 +246,7 @@ export class CodeGeneratorService {
 
   #mappedEntityName(relation: DesignRelation, entities: DesignEntity[]): string {
     const target = entities.find(entity => entity.id === relation.mappedEntityId);
-    return target ? this.#toPascalCase(target.name) : '';
+    return target ? toEntityName(target.name) : '';
   }
 
   #indexToMetadata(i: DesignIndex, properties: DesignProperty[]): EntityIndexMetadataOptions {
@@ -250,10 +256,6 @@ export class CodeGeneratorService {
       properties: propNames,
       unique: i.isUnique || undefined
     };
-  }
-
-  #toPascalCase(str: string): Capitalize<string> {
-    return (str.charAt(0).toUpperCase() + str.slice(1)) as Capitalize<string>;
   }
 
   #toLowerCase(str: string): Lowercase<string> {
