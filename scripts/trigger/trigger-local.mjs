@@ -18,6 +18,11 @@ export const files = {
 };
 
 const TRIGGER_PORT = 8030;
+/** 自带 registry 在宿主机上的端口。避开 5000：macOS 的隔空播放接收器默认占着它，`localhost:5000` 会先连到那边。 */
+const REGISTRY_PORT = 8040;
+/** compose 里 registry 端口的缺省值：加 REGISTRY_PUBLISH_PORT 之前生成的 .env 仍按它发布。 */
+const LEGACY_REGISTRY_PORT = 5000;
+const LOCAL_REGISTRY = /^(?:localhost|127\.0\.0\.1):(\d+)$/;
 /** 生成 registry 认证文件（bcrypt htpasswd）用的镜像；不在 compose 文件里，Dependabot 不会更新它，升级时手工改 tag 与 digest。 */
 export const HTPASSWD_IMAGE = 'httpd:2.4.72@sha256:9cf7522cf82993ba13c53f0a81ff3b4fff5ae2a7e50daaa95421fbf13f8ec82f';
 /** 跑完即退出的初始化服务（写 s2 的 basin 配置）。 */
@@ -86,7 +91,7 @@ function generatedEnvironment() {
     OBJECT_STORE_MINIO_REGION: 'us-east-1',
     OBJECT_STORE_MINIO_SERVICE: 's3',
     OBJECT_STORE_SECRET_ACCESS_KEY: objectStoreSecret,
-    DOCKER_REGISTRY_URL: 'localhost:5000',
+    DOCKER_REGISTRY_URL: `localhost:${REGISTRY_PORT}`,
     DOCKER_REGISTRY_USERNAME: 'registry-user',
     DOCKER_REGISTRY_PASSWORD: registryPassword,
     DOCKER_REGISTRY_NAMESPACE: 'trigger',
@@ -99,6 +104,7 @@ function generatedEnvironment() {
     REDIS_PUBLISH_IP: '127.0.0.1',
     CLICKHOUSE_PUBLISH_IP: '127.0.0.1',
     REGISTRY_PUBLISH_IP: '127.0.0.1',
+    REGISTRY_PUBLISH_PORT: String(REGISTRY_PORT),
     MINIO_PUBLISH_IP: '0.0.0.0',
     REALTIME_STREAMS_S2_ENDPOINT: `http://${hostAddress()}:8050/v1`,
     S2_PUBLISH_IP: '0.0.0.0',
@@ -174,7 +180,35 @@ export async function localEnvironment(envFile = files.envFile) {
   for (const name of REQUIRED) {
     if (!SAFE_VALUE.test(env[name] ?? '')) throw new Error(`本地 Trigger.dev 凭据缺失或格式无效：${name}`);
   }
+  assertRegistryPort(env);
   return env;
+}
+
+/** 推送镜像用的地址指向本机时，必须就是 compose 发布 registry 的那个端口；外部 registry 不检查。 */
+function assertRegistryPort(env) {
+  const pushPort = LOCAL_REGISTRY.exec(env.DOCKER_REGISTRY_URL ?? '')?.[1];
+  const publishPort = env.REGISTRY_PUBLISH_PORT || String(LEGACY_REGISTRY_PORT);
+  if (pushPort === undefined || pushPort === publishPort) return;
+  throw new Error(
+    `infra/trigger/.env 的 registry 端口不一致：DOCKER_REGISTRY_URL=${env.DOCKER_REGISTRY_URL}，REGISTRY_PUBLISH_PORT=${publishPort}。`
+  );
+}
+
+/**
+ * 本机 registry 的地址是否真由 registry 应答。端口能发布不代表连得上：隔空播放接收器监听 `*:5000` 时，
+ * Docker 仍能发布 `127.0.0.1:5000`，而 `localhost:5000` 先走 IPv6，应答的是隔空播放（HTTP 403）。
+ * @returns {Promise<string | null>} 冲突说明与改法；没有冲突或使用外部 registry 时为 null。
+ */
+export async function registryConflict(env) {
+  if (!LOCAL_REGISTRY.test(env.DOCKER_REGISTRY_URL ?? '')) return null;
+  const response = await fetch(`http://${env.DOCKER_REGISTRY_URL}/v2/`);
+  if (response.headers.has('docker-distribution-api-version')) return null;
+  return (
+    `${env.DOCKER_REGISTRY_URL} 由别的程序应答（HTTP ${response.status}），不是本地 registry：` +
+    'macOS 的隔空播放接收器默认占用 5000。用开发密钥的 trigger dev 不受影响，trigger deploy 会推送失败。' +
+    `改法：在 infra/trigger/.env 写 REGISTRY_PUBLISH_PORT=${REGISTRY_PORT} 与 DOCKER_REGISTRY_URL=localhost:${REGISTRY_PORT}，` +
+    '重新执行 trigger-up；已部署过的版本要再部署一次。'
+  );
 }
 
 /** 在产品根目录运行命令，输出直接给终端；非零退出时报错。 */
@@ -300,6 +334,8 @@ export async function up() {
   // --wait：等每个服务 running / healthy（s2-init 跑完退出）；supervisor 依赖 webapp 健康，首次拉镜像与迁移较慢。
   await compose(['up', '-d', '--wait', '--wait-timeout', '600', ...TRIGGER_SERVICES]);
   await waitForHealth();
+  const conflict = await registryConflict(env);
+  if (conflict) console.warn(conflict);
   console.log(`本地 Trigger.dev 已就绪：${env.API_ORIGIN} · 健康检查 ${env.API_ORIGIN}/healthcheck`);
 }
 

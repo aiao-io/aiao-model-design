@@ -1,6 +1,6 @@
 # 应用级约定（Conventions）
 
-沿用平台仓库 aiao-io/aiao 根的 [CONVENTIONS](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/CONVENTIONS.md) 与[需求管理说明](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/README.md)，本文件只定义模型设计器的增量规则。目录结构来自 [app-template](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/app-template/README.md)。本目录是产品根（即本仓库根）的需求目录：按[治理办法](application-governance.md)的多应用结构，web、api、agent 三个应用与私有包共用 `MODEL` 前缀；只属于一个子应用的行为，在故事的范围或实现文件里标明归属。
+沿用平台仓库 aiao-io/aiao 根的 [CONVENTIONS](https://github.com/aiao-io/aiao/blob/595bb8c7383fca991c764b31726fa9299261c511/requirements/CONVENTIONS.md) 与[需求管理说明](https://github.com/aiao-io/aiao/blob/595bb8c7383fca991c764b31726fa9299261c511/requirements/README.md)，本文件只定义模型设计器的增量规则。目录结构来自 [app-template](https://github.com/aiao-io/aiao/blob/595bb8c7383fca991c764b31726fa9299261c511/requirements/app-template/README.md)。本目录是产品根（即本仓库根）的需求目录：按[治理办法](application-governance.md)的多应用结构，web、api、agent 三个应用与私有包共用 `MODEL` 前缀；只属于一个子应用的行为，在故事的范围或实现文件里标明归属。
 
 ## 文档类型与编号段
 

@@ -103,7 +103,7 @@ epic:  <APP>-EPIC-XXX
 
 1. **定义边界**：写清用户、产品目标、运行时、数据来源、部署对象和明确不做的内容。
 2. **选择归属**：判断是独立应用需求，还是已有产品组内的子应用。
-3. **初始化目录**：复制平台仓库 [`requirements/app-template/`](https://github.com/aiao-io/aiao/tree/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/app-template) 的模板和增量约定，确定短前缀和领域编号段。
+3. **初始化目录**：复制平台仓库 [`requirements/app-template/`](https://github.com/aiao-io/aiao/tree/595bb8c7383fca991c764b31726fa9299261c511/requirements/app-template) 的模板和增量约定，确定短前缀和领域编号段。
 4. **建立能力引用**：列出依赖的根平台 story，不复制根需求。
 5. **先写验收**：为用户可见行为、权限边界、迁移、部署和真实环境验证写 AC。
 6. **再做计划**：按依赖拆交付阶段，区分当前承诺、候选阶段和不在本轮关闭范围的内容。
@@ -173,7 +173,7 @@ type:e2e
 - 私有包变更必须检查所有受影响应用；
 - 应用需求不能只完成底层包而把应用接线留作口头承诺；
 - 共享能力和应用功能不能拆成两个相互缺少验收证据的 PR；
-- 候选领域需求仍遵守平台仓库 [`requirements/domain-research/`](https://github.com/aiao-io/aiao/tree/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/domain-research) 的立项和范围评审规则。
+- 候选领域需求仍遵守平台仓库 [`requirements/domain-research/`](https://github.com/aiao-io/aiao/tree/595bb8c7383fca991c764b31726fa9299261c511/requirements/domain-research) 的立项和范围评审规则。
 
 应用级需求不能绕过根需求的质量门禁，也不能因为是私有应用就跳过测试、类型检查、构建或真实环境验证。
 
@@ -193,10 +193,10 @@ type:e2e
 
 ## 现有模板与示例
 
-应用初始化模板位于平台仓库 aiao-io/aiao 的 [`requirements/app-template/`](https://github.com/aiao-io/aiao/tree/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/requirements/app-template)。它提供应用级目录、增量约定和模板文件，不重复根规则。
+应用初始化模板位于平台仓库 aiao-io/aiao 的 [`requirements/app-template/`](https://github.com/aiao-io/aiao/tree/595bb8c7383fca991c764b31726fa9299261c511/requirements/app-template)。它提供应用级目录、增量约定和模板文件，不重复根规则。
 
 具体产品的应用需求应位于对应产品根目录的 `requirements/`，由产品自己的需求前缀管理。
 
-[AiaoRx Admin Template](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/rx-admin-template/README.md) 是多应用产品的落地示例：三端共用 `ADMIN-*` 需求和产品根门禁，应用测试依赖同一产品任务，并对需求副本和 affected 范围进行校验。需求统一验收记录见 [产品迁移验证](https://github.com/aiao-io/aiao/blob/555ccb5a68171c8db7c1cc2ae2eb78eb41c8a996/rx-admin-template/requirements/plans/product-requirements-verification.md)。
+[AiaoRx Admin Template](https://github.com/aiao-io/aiao/blob/595bb8c7383fca991c764b31726fa9299261c511/rx-admin-template/README.md) 是多应用产品的落地示例：三端共用 `ADMIN-*` 需求和产品根门禁，应用测试依赖同一产品任务，并对需求副本和 affected 范围进行校验。需求统一验收记录见 [产品迁移验证](https://github.com/aiao-io/aiao/blob/595bb8c7383fca991c764b31726fa9299261c511/rx-admin-template/requirements/plans/product-requirements-verification.md)。
 
 当前 Aiao Media 的应用需求位于 [aiao-io/aiao-media](https://github.com/aiao-io/aiao-media) 仓库的 `requirements/`，是本办法的一个应用级实践示例；它的业务状态和验收仍由 `MEDIA-US-*` story 管理。
