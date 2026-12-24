@@ -38,6 +38,24 @@ describe('DesignerToolbarComponent', () => {
     expect(toggle).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['鼠标点击后焦点离开', 1, false],
+    ['键盘触发时焦点留在', 0, true]
+  ])('%s「+ 实体」按钮，都只新建一次', (_name, detail, focused) => {
+    const { fixture, host } = render({});
+    document.body.append(host);
+    const addEntity = vi.fn();
+    fixture.componentInstance.addEntity.subscribe(addEntity);
+    const button = [...host.querySelectorAll<HTMLButtonElement>('button.btn-primary')].find(
+      item => item.textContent?.trim() === DEFAULT_TRANSLATIONS.toolbar.addEntity
+    )!;
+    button.focus();
+    button.dispatchEvent(new MouseEvent('click', { detail, bubbles: true }));
+    expect(addEntity).toHaveBeenCalledTimes(1);
+    expect(document.activeElement === button).toBe(focused);
+    host.remove();
+  });
+
   it('AI 分支有待合并的修改时 AI 按钮带标记', () => {
     const { aiButton } = render({ aiPending: true });
     const badge = aiButton.querySelector('[data-ai-pending]') as HTMLElement;

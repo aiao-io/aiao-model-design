@@ -146,6 +146,23 @@ describe('SchemaNavigatorComponent 拖拽与 hover 操作', () => {
     expect(details.open).toBe(true);
   });
 
+  it.each([
+    ['鼠标点击后焦点离开', 1, false],
+    ['键盘触发时焦点留在', 0, true]
+  ])('%s命名空间旁的新建按钮，都只新建一次', (_name, detail, focused) => {
+    const { comp, fixture } = createComponent();
+    fixture.detectChanges();
+    document.body.append(fixture.nativeElement);
+    const spy = vi.fn();
+    comp.entityCreatedInNamespace.subscribe(spy);
+    const button = query<HTMLButtonElement>(fixture, 'navigator-ns-add')!;
+    button.focus();
+    button.dispatchEvent(new MouseEvent('click', { detail, bubbles: true, cancelable: true }));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(document.activeElement === button).toBe(focused);
+    fixture.nativeElement.remove();
+  });
+
   it('dragging an entity onto a namespace folder emits a move', () => {
     const { comp } = createComponent();
 

@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { handleKeydown, handleKeyup, type KeyboardContext, type SpaceHoldState } from '../designer-keyboard';
+import {
+  handleKeydown,
+  handleKeyup,
+  type KeyboardContext,
+  releasePointerFocus,
+  type SpaceHoldState
+} from '../designer-keyboard';
 
 function createEvent(overrides: Partial<KeyboardEvent> & { key?: string; code?: string }): KeyboardEvent {
   const target = overrides.target ?? document.createElement('div');
@@ -234,6 +240,113 @@ describe('handleKeydown', () => {
     handleKeydown(e, ctx, state);
 
     expect(ctx.onEntitiesDeleted).not.toHaveBeenCalled();
+  });
+});
+
+describe('焦点在可操作的元素上', () => {
+  function element(tag: string, attributes: Record<string, string> = {}): HTMLElement {
+    const el = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
+    return el;
+  }
+
+  const CONTROLS: [string, HTMLElement][] = [
+    ['按钮', element('button')],
+    ['链接', element('a', { href: '#' })],
+    ['折叠标题', element('summary')],
+    ...[
+      'button',
+      'link',
+      'tab',
+      'menuitem',
+      'menuitemcheckbox',
+      'menuitemradio',
+      'option',
+      'listbox',
+      'combobox',
+      'checkbox',
+      'radio',
+      'switch',
+      'slider',
+      'treeitem'
+    ].map((role): [string, HTMLElement] => [`role=${role}`, element('div', { role, tabindex: '0' })])
+  ];
+
+  it.each(CONTROLS)('%s：空格留给元素自己，不切换画布模式', (_name, target) => {
+    const ctx = createCtx();
+    const state = createState();
+    const e = createEvent({ key: ' ', code: 'Space', target });
+
+    handleKeydown(e, ctx, state);
+
+    expect(state.isSpacePressed).toBe(false);
+    expect(ctx.setInteractionMode).not.toHaveBeenCalled();
+    expect(e.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it.each(CONTROLS)('%s：Delete 与 Backspace 不删除画布上选中的实体', (_name, target) => {
+    const ctx = createCtx({ selectedEntityIds: vi.fn(() => new Set(['e1'])) });
+    for (const key of ['Delete', 'Backspace']) {
+      const e = createEvent({ key, target });
+      handleKeydown(e, ctx, createState());
+      expect(e.preventDefault).not.toHaveBeenCalled();
+    }
+    expect(ctx.onEntitiesDeleted).not.toHaveBeenCalled();
+  });
+
+  it('带修饰键的快捷键照旧', () => {
+    const ctx = createCtx();
+    const target = element('button');
+    handleKeydown(createEvent({ key: 'z', metaKey: true, target }), ctx, createState());
+    handleKeydown(createEvent({ key: 'y', ctrlKey: true, target }), ctx, createState());
+    handleKeydown(createEvent({ key: 'j', metaKey: true, target }), ctx, createState());
+    expect(ctx.onUndo).toHaveBeenCalledTimes(1);
+    expect(ctx.onRedo).toHaveBeenCalledTimes(1);
+    expect(ctx.onToggleAi).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['页面本身', document.body],
+    ['面板容器', element('div', { tabindex: '-1' })],
+    ['没有地址的锚点', element('a')]
+  ])('%s不算可操作的元素，画布快捷键照旧', (_name, target) => {
+    const ctx = createCtx({ selectedEntityIds: vi.fn(() => new Set(['e1'])) });
+    handleKeydown(createEvent({ key: ' ', code: 'Space', target }), ctx, createState());
+    handleKeydown(createEvent({ key: 'Delete', target }), ctx, createState());
+    expect(ctx.setInteractionMode).toHaveBeenCalledWith('move');
+    expect(ctx.onEntitiesDeleted).toHaveBeenCalledWith(['e1']);
+  });
+
+  it('按住空格时焦点移到按钮上，松开仍恢复原来的模式', () => {
+    const ctx = createCtx();
+    const state = createState();
+    handleKeydown(createEvent({ code: 'Space', target: document.body }), ctx, state);
+    handleKeyup(createEvent({ code: 'Space', target: element('button') }), ctx, state);
+    expect(ctx.setInteractionMode).toHaveBeenLastCalledWith('select');
+    expect(state.isSpacePressed).toBe(false);
+  });
+});
+
+describe('releasePointerFocus', () => {
+  function clickedButton(detail: number): HTMLButtonElement {
+    const button = document.createElement('button');
+    document.body.append(button);
+    button.addEventListener('click', releasePointerFocus);
+    button.focus();
+    button.dispatchEvent(new MouseEvent('click', { detail, bubbles: true }));
+    return button;
+  }
+
+  it('鼠标点击后焦点离开按钮，接下来的按键归画布', () => {
+    const button = clickedButton(1);
+    expect(document.activeElement).toBe(document.body);
+    button.remove();
+  });
+
+  it('键盘触发的点击保留焦点', () => {
+    const button = clickedButton(0);
+    expect(document.activeElement).toBe(button);
+    button.remove();
   });
 });
 
