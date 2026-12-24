@@ -180,6 +180,58 @@ describe('生成的 SQL 在 PostgreSQL 上执行', () => {
     ]);
   });
 
+  it('没选删除动作时用运行时的默认值；没选更新动作时不写', () => {
+    const relations = [
+      belongsTo('many', 'posts'),
+      belongsTo('one', 'posts', { relationKind: 'ONE_TO_ONE' }),
+      belongsTo('cleared', 'posts', { onUpdateAction: 'SET_NULL' })
+    ];
+
+    const actions = execute(
+      design(COMMENTS_AND_POSTS, relations),
+      `SELECT jsonb_build_array(c.conname, c.confdeltype, c.confupdtype) FROM pg_constraint c
+        WHERE c.contype = 'f' AND c.connamespace = 'design_sql'::regnamespace ORDER BY c.conname;`
+    );
+
+    expect(actions).toEqual([
+      ['public.comments_clearedId_fk', 'n', 'n'],
+      ['public.comments_manyId_fk', 'r', 'a'],
+      ['public.comments_oneId_fk', 'c', 'a']
+    ]);
+  });
+
+  it('多对多另建中间表：能关联，删掉一端时关联行跟着删，另一端还在', () => {
+    const [post, tag, link] = [POST, MOVED_POST, COMMENT];
+    const manyToMany = (name: string, from: string, to: string, inverse: string): DesignSqlInputRelation => ({
+      id: name,
+      name,
+      relationKind: 'MANY_TO_MANY',
+      designEntityId: from,
+      mappedEntityId: to,
+      mappedPropertyId: inverse
+    });
+    const input = design(
+      [entity('posts', 'Post'), entity('tags', 'Tag')],
+      [manyToMany('labels', 'posts', 'tags', 'articles'), manyToMany('articles', 'tags', 'posts', 'labels')]
+    );
+
+    const rows = execute(
+      input,
+      `INSERT INTO posts (${BASE_COLUMNS}) VALUES ('${post}', now(), now());
+       INSERT INTO tags (${BASE_COLUMNS}) VALUES ('${tag}', now(), now());
+       INSERT INTO "Post_Tag" (${BASE_COLUMNS}, "labelsId", "articlesId")
+         VALUES ('${link}', now(), now(), '${tag}', '${post}');
+       SELECT jsonb_build_array("labelsId", "articlesId") FROM "Post_Tag";
+       DELETE FROM posts;
+       SELECT jsonb_build_array((SELECT count(*) FROM "Post_Tag"), (SELECT count(*) FROM tags));`
+    );
+
+    expect(rows).toEqual([
+      [tag, post],
+      [0, 1]
+    ]);
+  });
+
   it('外键列默认不可空，级联动作要清空它时才可空', () => {
     const relations = [
       belongsTo('post', 'posts', { onDeleteAction: 'CASCADE' }),

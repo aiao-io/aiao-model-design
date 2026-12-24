@@ -152,7 +152,8 @@ export function createRelationColumns(
       maxWidth: 200,
       cellType: 'text',
       ...(errorContext && { style: relationErrorStyleFn(errorContext, 'onDeleteAction') }),
-      editor: relationEditor(dropdownOptions?.cascadeActions)
+      // 空白是「没选」，按关系种类用默认动作
+      editor: relationEditor(dropdownOptions && ['', ...dropdownOptions.cascadeActions])
     },
     {
       field: 'onUpdateAction',

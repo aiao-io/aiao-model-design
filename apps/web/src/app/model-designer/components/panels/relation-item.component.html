@@ -121,7 +121,9 @@
             class="select select-xs select-bordered w-full"
             [formField]="relationForm.onDeleteAction"
             (change)="emitChanges()"
+            data-testid="relation-on-delete"
           >
+            <option value="">{{ defaultOnDeleteLabel() }}</option>
             @for (act of cascadeActions; track act) {
               <option [value]="act">{{ act }}</option>
             }

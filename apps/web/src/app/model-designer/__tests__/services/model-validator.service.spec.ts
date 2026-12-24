@@ -331,6 +331,124 @@ describe('ModelValidatorService', () => {
       expect(result.propertyErrors.get('p1')).toContain('validation.childPropertyInvalid');
     });
 
+    describe('建表时会冲突的关系', () => {
+      const entities = [makeEntity('e1', 'Post'), makeEntity('e2', 'User')];
+      const named = (names: string[]) => names.map((name, index) => makeProperty(`p${index}`, name));
+      const pair = (id: string, name: string, inverse: string, from = 'e1', to = 'e2') => [
+        makeRelation(id, name, 'MANY_TO_MANY', to, from, `${id}-inverse`),
+        makeRelation(`${id}-inverse`, inverse, 'MANY_TO_MANY', from, to, id)
+      ];
+      const byEntity = (relations: DesignRelation[]) => {
+        const map = new Map<string, DesignRelation[]>();
+        for (const relation of relations) {
+          map.set(relation.designEntityId, [...(map.get(relation.designEntityId) ?? []), relation]);
+        }
+        return map;
+      };
+      /** 生成代码与生成 SQL 都要拦，返回两边共同的关系错误 */
+      const errorsOf = (
+        list: DesignEntity[],
+        properties: Map<string, DesignProperty[]>,
+        relations: DesignRelation[]
+      ) => {
+        const sql = service.validateForSql(list, properties, byEntity(relations));
+        const model = service.validateModel(list, properties, byEntity(relations));
+        for (const [id, errors] of sql.relationErrors) {
+          expect(model.relationErrors.get(id)).toEqual(expect.arrayContaining(errors));
+        }
+        expect(sql.valid).toBe(sql.relationErrors.size === 0);
+        return Object.fromEntries(sql.relationErrors);
+      };
+      const DUPLICATED = ['validation.foreignKeyColumnDuplicated'];
+
+      it.each<[string, string[], Partial<DesignRelation>[]]>([
+        ['两条关系填了同一个列名', [], [{ columnName: 'user_id' }, { columnName: 'user_id' }]],
+        ['填的列名与另一条关系的默认列名相同', [], [{}, { columnName: 'authorId' }]],
+        ['只差大小写：客户端本地的 SQLite 里是同一列', [], [{}, { columnName: 'authorid' }]]
+      ])('%s', (_name, names, [first, second]) => {
+        const relations = [
+          Object.assign(makeRelation('r1', 'author', 'MANY_TO_ONE', 'e2', 'e1'), first),
+          Object.assign(makeRelation('r2', 'reviewer', 'ONE_TO_ONE', 'e2', 'e1'), second)
+        ];
+        expect(errorsOf(entities, new Map([['e1', named(names)]]), relations)).toEqual({
+          r1: DUPLICATED,
+          r2: DUPLICATED
+        });
+      });
+
+      it.each<[string, Partial<DesignEntity>, Partial<DesignProperty>, Partial<DesignRelation>]>([
+        ['外键列与属性同名', {}, { name: 'authorId' }, {}],
+        ['外键列与属性填的列名相同', {}, { name: 'writer', columnName: 'authorId' }, {}],
+        ['外键列与基类的列相同', {}, { name: 'title' }, { columnName: 'createdBy' }],
+        [
+          '外键列与树实体的 parentId 相同',
+          { extendsBase: 'TreeEntityBase' },
+          { name: 'title' },
+          { columnName: 'parentId' }
+        ]
+      ])('%s', (_name, entity, property, relation) => {
+        const relations = [Object.assign(makeRelation('r1', 'author', 'MANY_TO_ONE', 'e2', 'e1'), relation)];
+        const properties = new Map([['e1', [Object.assign(makeProperty('p1', ''), property)]]]);
+        expect(errorsOf([{ ...entities[0], ...entity } as DesignEntity, entities[1]], properties, relations)).toEqual({
+          r1: DUPLICATED
+        });
+      });
+
+      it('没有外键列的一侧不参与比较；树实体自己的 parent 关系替换继承的那条', () => {
+        const relations = [
+          makeRelation('r1', 'parent', 'MANY_TO_ONE', 'e1', 'e1'),
+          Object.assign(makeRelation('r2', 'comments', 'ONE_TO_MANY', 'e2', 'e1'), { columnName: 'title' })
+        ];
+        const tree = { ...entities[0], extendsBase: 'TreeEntityBase' } as DesignEntity;
+        expect(errorsOf([tree, entities[1]], new Map([['e1', named(['title'])]]), relations)).toEqual({});
+      });
+
+      it('一组多对多通过；同两个实体之间有两组时都报错', () => {
+        const likes = pair('r1', 'likedBy', 'likes');
+        expect(errorsOf(entities, new Map(), likes)).toEqual({});
+        const both = errorsOf(entities, new Map(), [...likes, ...pair('r2', 'savedBy', 'saves')]);
+        expect(both).toEqual(
+          Object.fromEntries(
+            ['r1', 'r1-inverse', 'r2', 'r2-inverse'].map(id => [id, ['validation.junctionTableConflict']])
+          )
+        );
+      });
+
+      it.each([
+        ['实体名', { name: 'Post_User', tableName: undefined }],
+        ['表名', { name: 'Membership', tableName: 'post_user' }]
+      ])('中间表与已有实体的%s相同时报错，不在同一个命名空间时不算', (_name, clash) => {
+        const other = { id: 'e3', ...clash } as unknown as DesignEntity;
+        const relations = pair('r1', 'likedBy', 'likes');
+        expect(Object.keys(errorsOf([...entities, other], new Map(), relations))).toEqual(['r1', 'r1-inverse']);
+        expect(errorsOf([...entities, { ...other, entityNamespace: 'crm' }], new Map(), relations)).toEqual({});
+      });
+
+      it('多对多两端同名时，中间表的两个外键列同名', () => {
+        expect(errorsOf(entities, new Map(), pair('r1', 'links', 'links'))).toEqual({
+          r1: ['validation.manyToManyEndsShareName'],
+          'r1-inverse': ['validation.manyToManyEndsShareName']
+        });
+      });
+
+      it('多对多缺少反向关系，或两端没有互相指向时，算不出中间表', () => {
+        const [likedBy, likes] = pair('r1', 'likedBy', 'likes');
+        expect(errorsOf(entities, new Map(), [likedBy])).toEqual({ r1: ['validation.missingInverseRelation'] });
+        expect(
+          errorsOf(entities, new Map(), [likedBy, { ...likes, mappedPropertyId: 'gone' } as DesignRelation])
+        ).toEqual({
+          r1: ['validation.relationMustSpecifyMappedPropertyId'],
+          'r1-inverse': ['validation.relationMustSpecifyMappedPropertyId']
+        });
+      });
+
+      it('生成 SQL 不要求实体有自定义属性，也不要求外键关系有反向', () => {
+        const relations = byEntity([makeRelation('r1', 'author', 'MANY_TO_ONE', 'e2', 'e1')]);
+        expect(service.validateForSql(entities, new Map(), relations).valid).toBe(true);
+        expect(service.validateModel(entities, new Map(), relations).valid).toBe(false);
+      });
+    });
+
     it('MUST fail relation when mappedEntityId is null', () => {
       const entities = [makeEntity('e1', 'User')];
       const properties = new Map([['e1', [makeProperty('p1', 'name')]]]);

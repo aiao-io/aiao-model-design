@@ -8,13 +8,16 @@ import { test } from 'node:test';
 import { parseEnv } from 'node:util';
 import {
   composeArgs,
+  DOWN_ARGS,
+  DROP_ELECTRIC_SLOT_ARGS,
   files,
   HTPASSWD_IMAGE,
   initializeEnvironment,
   localEnvironment,
   migrateLocalEndpoints,
   parseDevelopmentCredentials,
-  registryConflict
+  registryConflict,
+  UP_ARGS
 } from './trigger-local.mjs';
 
 async function directory(t) {
@@ -268,7 +271,7 @@ const ROLLING_TAG_ALLOWED = {
  * s2 与 ClickHouse 的存储格式跟着 webapp 走，必须随 trigger 组一起手工升级（Dependabot 已忽略它们）。
  */
 const UPSTREAM_BY_TRIGGER_VERSION = {
-  '4.9.9': {
+  '4.9.10': {
     s2: 'sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c',
     clickhouse: '26.2'
   }
@@ -279,7 +282,6 @@ test('全部镜像都是字面量 tag@digest，tag 是完整版本号（滚动 t
   assert.deepEqual(Object.keys(images).sort(), [
     'clickhouse',
     'docker-proxy',
-    'electric',
     'minio',
     'postgres',
     'redis',
@@ -346,9 +348,8 @@ async function serviceBlock(file, service) {
   return new RegExp(`^ {2}${service}:\\n((?: {4}.*\\n|\\n)*)`, 'm').exec(text)[1];
 }
 
-test('electric 连的 main 库在 postgres 初始化时就建好，electric 等 postgres 健康后才启动', async () => {
+test('webapp 用的 main 库在 postgres 初始化时就建好，健康检查真的连它', async () => {
   const postgres = await serviceBlock('webapp-compose.yml', 'postgres');
-  // main 原本由 webapp 的迁移创建；electric 抢在迁移之前连上就会因 3D000 database "main" does not exist 退出并被重启
   assert.match(postgres, /^ {6}POSTGRES_DB: main$/m);
   // 健康检查真的连 main 执行 SELECT 1（库不存在会失败），且走 TCP：初始化阶段的临时实例只听 unix socket。
   // 不用 pg_isready：它对 3D000（库不存在）也判通过。
@@ -356,9 +357,20 @@ test('electric 连的 main 库在 postgres 初始化时就建好，electric 等 
     postgres,
     /test: \['CMD-SHELL', 'PGPASSWORD="\$\$POSTGRES_PASSWORD" psql -h 127\.0\.0\.1 -U postgres -d main -tAc "SELECT 1"'\]/
   );
-  const electric = await serviceBlock('webapp-compose.yml', 'electric');
-  assert.match(electric, / {4}depends_on:\n {6}postgres:\n {8}condition: service_healthy\n/);
-  assert.match(electric, /@postgres:5432\/main\?/);
+});
+
+test('Electric 已去掉：旧栈留下的容器随 up / down 清理，复制槽在 up 时删除', async () => {
+  for (const file of ['webapp-compose.yml', 'worker-compose.yml', '.env.example']) {
+    const text = await readFile(path.resolve(import.meta.dirname, '../../infra/trigger', file), 'utf8');
+    assert.doesNotMatch(text, /electric/i, file);
+  }
+  // compose 默认不动已不在文件里的服务：容器会继续跑，占着网络和复制槽
+  assert.ok(UP_ARGS.includes('--remove-orphans'));
+  assert.ok(DOWN_ARGS.includes('--remove-orphans'));
+  assert.ok(!UP_ARGS.includes('electric'));
+  // 逻辑复制槽只能在它所属的库里删；正在用的不删
+  assert.equal(DROP_ELECTRIC_SLOT_ARGS[DROP_ELECTRIC_SLOT_ARGS.indexOf('-d') + 1], 'main');
+  assert.match(DROP_ELECTRIC_SLOT_ARGS.at(-1), /slot_name = 'electric_slot_default' AND NOT active/);
 });
 
 test('s2 与 ClickHouse 跟随 trigger CLI 版本：与上游该版本 compose 钉的一致', async () => {

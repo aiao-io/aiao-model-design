@@ -25,6 +25,7 @@ import { RELATION_LABELS, type RelationKind } from '../../constants/relation';
 import { MODEL_DESIGNER_TRANSLATIONS } from '../../i18n/translations';
 import type { DesignRelationChanges } from '../../interfaces';
 import type { DesignRelation } from '../../models/index.js';
+import { hasForeignKey, resolveOnDeleteAction } from '../../utils/design-metadata';
 import { buildTargetRelationsByEntity, targetRelationsOf as targetRelationsOfFn } from '../shared/entity-edit-utils';
 
 @Component({
@@ -43,7 +44,7 @@ export class RelationItemComponent {
       mappedEntityId: r.mappedEntityId ?? '',
       columnName: r.columnName ?? '',
       mappedPropertyId: r.mappedPropertyId ?? '',
-      onDeleteAction: (r.onDeleteAction ?? 'NO_ACTION') as string,
+      onDeleteAction: (r.onDeleteAction ?? '') as string,
       onUpdateAction: (r.onUpdateAction ?? 'NO_ACTION') as string
     };
   });
@@ -100,6 +101,14 @@ export class RelationItemComponent {
   readonly relationKinds = RELATION_KIND_OPTIONS;
   readonly cascadeActions = CASCADE_ACTIONS;
 
+  /** 没选删除动作时的选项：外键在这一侧时注明建表与生成代码实际会用的动作 */
+  readonly defaultOnDeleteLabel = computed(() => {
+    const labels = this.t().relationPanel;
+    const { relationKind, onUpdateAction } = this.#model();
+    if (!hasForeignKey(relationKind)) return labels.defaultAction;
+    return labels.defaultActionValue.replace('{action}', resolveOnDeleteAction({ relationKind, onUpdateAction }));
+  });
+
   readonly relationForm = form(this.#model, s => {
     pattern(s.columnName, PROPERTY_COLUMN_NAME_PATTERN);
   });
@@ -146,8 +155,8 @@ export class RelationItemComponent {
     if ((m.mappedPropertyId || null) !== (r.mappedPropertyId ?? null)) {
       changes.mappedPropertyId = m.mappedPropertyId || null;
     }
-    if (m.onDeleteAction !== (r.onDeleteAction ?? 'NO_ACTION')) {
-      changes.onDeleteAction = m.onDeleteAction as CascadeAction;
+    if ((m.onDeleteAction || null) !== (r.onDeleteAction ?? null)) {
+      changes.onDeleteAction = (m.onDeleteAction || null) as CascadeAction | null;
     }
     if (m.onUpdateAction !== (r.onUpdateAction ?? 'NO_ACTION')) {
       changes.onUpdateAction = m.onUpdateAction as CascadeAction;

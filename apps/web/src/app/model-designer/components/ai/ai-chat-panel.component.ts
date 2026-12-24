@@ -330,8 +330,9 @@ export class AiChatPanelComponent {
    * 面板里输入框的撤销、重做（⌘/Ctrl+Z、⌘/Ctrl+Shift+Z、⌘/Ctrl+Y）留给文字编辑：
    * 设计器在 document 上监听这些键做模型撤销，不拦下来就会在打字时撤销模型。
    *
-   * 空格、Delete 与 Backspace 整个面板都不外传：设计器用它们切换画布模式、删除画布上选中的实体，
-   * 焦点在面板的按钮上时会按不动按钮，或者弹出删除实体的确认框。
+   * 空格、Delete 与 Backspace 整个面板都不外传。焦点在按钮或输入框上时，设计器自己会让开；要靠这里拦的是
+   * 滚动区：思考过程、变更清单的内容溢出时，Chrome 让它们能用 Tab 聚焦，设计器会当成焦点在画布上，
+   * 按 Delete 弹出删除实体的确认框，按空格切换画布模式。
    */
   protected onKeydown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null;

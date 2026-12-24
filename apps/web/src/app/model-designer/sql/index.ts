@@ -1,4 +1,10 @@
-export { designToSqlSchema, resolveColumnName, resolveTableName } from './design-to-schema';
+export {
+  designToSqlSchema,
+  inheritedColumnNames,
+  resolveColumnName,
+  resolveForeignKeyColumn,
+  resolveTableName
+} from './design-to-schema';
 export { generateCreateSql, isDestructiveSql } from './generate-sql';
 export { mapPropertyTypeToPg } from './property-type-map';
 export { needsQuotes, quoteIdent, trackEscaped } from './quote';

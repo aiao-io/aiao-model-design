@@ -9,6 +9,7 @@ const hints = {
   relationNameHint: 'relation name',
   relationTargetEntityHint: 'target entity',
   relationMappedPropertyHint: 'mapped property',
+  foreignKeyColumnDuplicated: 'column taken',
   missingInverseRelationHint: 'missing inverse'
 };
 
@@ -69,7 +70,8 @@ describe('detectCellError', () => {
         ['rel-1', new Set<RelationFieldError>(['name'])],
         ['rel-2', new Set<RelationFieldError>(['mappedEntityId'])],
         ['rel-3', new Set<RelationFieldError>(['mappedPropertyId'])],
-        ['rel-4', new Set<RelationFieldError>(['unknown' as RelationFieldError])]
+        ['rel-4', new Set<RelationFieldError>(['unknown' as RelationFieldError])],
+        ['rel-7', new Set<RelationFieldError>(['columnName'])]
       ]) satisfies RelationFieldErrors,
       missingInverseRelationIds: new Set(['rel-2', 'rel-5'])
     };
@@ -89,6 +91,9 @@ describe('detectCellError', () => {
     expect(
       detectCellError('relations', record({ _relId: 'rel-3' }), 'mappedPropertyId', emptyPropertyContext, relCtx, hints)
     ).toEqual({ isError: true, content: 'mapped property' });
+    expect(
+      detectCellError('relations', record({ _relId: 'rel-7' }), 'columnName', emptyPropertyContext, relCtx, hints)
+    ).toEqual({ isError: true, content: 'column taken' });
     expect(
       detectCellError('relations', record({ _relId: 'rel-4' }), 'unknown', emptyPropertyContext, relCtx, hints)
     ).toEqual({

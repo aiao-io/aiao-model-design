@@ -478,39 +478,17 @@ export class DesignerStateService {
     }
   }
 
-  /**
-   * SQL 生成专用 guard：只校验实体标识（名称、表名、唯一性），
-   * 不强制要求至少一个用户属性——即使无属性也有基础列（id/createdAt/updatedAt/createdBy/updatedBy）。
-   */
+  /** 生成 SQL 前的检查，不通过时在预览里列出原因 */
   #canGenerateSql(): boolean {
     const entities = this.entities();
-    const entityErrors = new Map<string, string[]>();
+    const validation = this.validator.validateForSql(entities, this.propertiesMap(), this.relationsMap());
+    if (validation.valid) return true;
 
-    for (const entity of entities) {
-      const siblings = entities.filter(e => e.id !== entity.id);
-      const idValidation = this.validator.validateEntityIdentity(entity, siblings);
-      if (!idValidation.valid) {
-        entityErrors.set(entity.id, idValidation.errors);
-      }
-    }
-
-    if (entityErrors.size > 0) {
-      const validation: ModelValidationResult = {
-        valid: false,
-        entityErrors,
-        propertyErrors: new Map(),
-        relationErrors: new Map(),
-        globalErrors: []
-      };
-      this.generatedFiles.set([]);
-      this.generatedErrors.set(
-        formatValidationErrors(validation, entities, [], this.#t() as unknown as Record<string, unknown>)
-      );
-      this.codePreviewOpen.set(true);
-      return false;
-    }
-
-    return true;
+    const translations = this.#t() as unknown as Record<string, unknown>;
+    this.generatedFiles.set([]);
+    this.generatedErrors.set(formatValidationErrors(validation, entities, this.allRelations(), translations));
+    this.codePreviewOpen.set(true);
+    return false;
   }
 
   #toDesignSqlInput(): DesignSqlInput {
@@ -549,6 +527,7 @@ export class DesignerStateService {
         name: r.name,
         relationKind: r.relationKind,
         mappedEntityId: r.mappedEntityId,
+        mappedPropertyId: r.mappedPropertyId,
         columnName: r.columnName,
         onDeleteAction: r.onDeleteAction,
         onUpdateAction: r.onUpdateAction,

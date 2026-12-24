@@ -193,6 +193,50 @@ describe('RelationItemComponent changes and state', () => {
     });
   });
 
+  it.each([
+    ['MANY_TO_ONE', null, 'Default (RESTRICT)'],
+    ['MANY_TO_ONE', 'SET_NULL', 'Default (SET_NULL)'],
+    ['ONE_TO_ONE', null, 'Default (CASCADE)'],
+    ['ONE_TO_MANY', null, 'Default']
+  ])('shows what an unset delete action means for %s with ON UPDATE %s', (relationKind, onUpdateAction, label) => {
+    const fixture = setup();
+    fixture.componentRef.setInput('expanded', true);
+    fixture.componentRef.setInput('relation', {
+      id: 'r1',
+      name: 'orders',
+      relationKind,
+      mappedEntityId: 'e2',
+      onDeleteAction: null,
+      onUpdateAction
+    } as unknown as DesignRelation);
+    fixture.detectChanges();
+
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      '[data-testid="relation-on-delete"]'
+    )!;
+    expect(select.value).toBe('');
+    expect(select.selectedOptions[0].textContent?.trim()).toBe(label);
+  });
+
+  it('can choose NO_ACTION explicitly, and go back to the default', () => {
+    const fixture = setup();
+    const component = fixture.componentInstance;
+    const updated = vi.fn();
+    component.updated.subscribe(updated);
+    const relation = { id: 'r1', name: 'orders', relationKind: 'MANY_TO_ONE', mappedEntityId: 'e2' };
+    fixture.componentRef.setInput('relation', { ...relation, onDeleteAction: null } as unknown as DesignRelation);
+    fixture.detectChanges();
+    component.relationForm.onDeleteAction().value.set('NO_ACTION');
+    component.emitChanges();
+    expect(updated).toHaveBeenLastCalledWith({ onDeleteAction: 'NO_ACTION' });
+
+    fixture.componentRef.setInput('relation', { ...relation, onDeleteAction: 'CASCADE' } as unknown as DesignRelation);
+    fixture.detectChanges();
+    component.relationForm.onDeleteAction().value.set('');
+    component.emitChanges();
+    expect(updated).toHaveBeenLastCalledWith({ onDeleteAction: null });
+  });
+
   it('skips invalid column names and emits no event when nothing changes', () => {
     const fixture = setup();
     const component = fixture.componentInstance;

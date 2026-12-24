@@ -131,7 +131,7 @@ export function buildRelationRecords(
       mappedEntityId: getEntityName(rel.mappedEntityId),
       columnName: rel.columnName ?? '',
       mappedPropertyId: getTargetRelationName(rel.mappedEntityId, rel.mappedPropertyId),
-      onDeleteAction: rel.onDeleteAction ?? 'NO_ACTION',
+      onDeleteAction: rel.onDeleteAction ?? '',
       onUpdateAction: rel.onUpdateAction ?? 'NO_ACTION',
       _readonly: false,
       _relId: rel.id,

@@ -49,6 +49,7 @@ vi.mock('@aiao/rx-angular', () => ({
 
 import { AiaoRx } from '@aiao/rx';
 import { DEFAULT_TRANSLATIONS } from '../../i18n';
+import type { ModelValidationResult } from '../../interfaces/designer.interface';
 import { AiOperationGuardService } from '../../services/ai-operation-guard.service';
 import { CLIENT_PACKAGE_ADAPTER } from '../../services/client-package-adapter';
 import { CodeGeneratorService } from '../../services/code-generator.service';
@@ -60,6 +61,18 @@ import { DesignRelationService } from '../../services/design-relation.service';
 import { DesignerStateService } from '../../services/designer-state.service';
 import { ModelDesignService } from '../../services/model-design.service';
 import { ModelValidatorService } from '../../services/model-validator.service';
+
+/** 生成 SQL 前的检查结果，默认通过 */
+function sqlValidation(errors: Partial<ModelValidationResult> = {}): ModelValidationResult {
+  return {
+    valid: Object.keys(errors).length === 0,
+    entityErrors: new Map(),
+    propertyErrors: new Map(),
+    relationErrors: new Map(),
+    globalErrors: [],
+    ...errors
+  };
+}
 
 describe('DesignerStateService — 删除二次确认 / 关系 / 类型变更', () => {
   let service: DesignerStateService;
@@ -102,7 +115,7 @@ describe('DesignerStateService — 删除二次确认 / 关系 / 类型变更', 
   let publishPackageSpy: ReturnType<typeof vi.fn>;
   let downloadBlobSpy: ReturnType<typeof vi.fn>;
   let validateModelSpy: ReturnType<typeof vi.fn>;
-  let validateEntityIdentitySpy: ReturnType<typeof vi.fn>;
+  let validateForSqlSpy: ReturnType<typeof vi.fn>;
   let activeDesignSignal: WritableSignal<{ name: string; description?: string | null } | null>;
 
   beforeEach(() => {
@@ -161,7 +174,7 @@ describe('DesignerStateService — 删除二次确认 / 关系 / 类型变更', 
       globalErrors: []
     }));
 
-    validateEntityIdentitySpy = vi.fn().mockReturnValue({ valid: true, errors: [] });
+    validateForSqlSpy = vi.fn(() => sqlValidation());
     activeDesignSignal = signal<{ name: string; description?: string | null } | null>({
       name: 'Blog',
       description: 'Blog model'
@@ -239,7 +252,7 @@ describe('DesignerStateService — 删除二次确认 / 关系 / 类型变更', 
         { provide: CLIENT_PACKAGE_ADAPTER, useValue: { archive: archivePackageSpy, publish: publishPackageSpy } },
         {
           provide: ModelValidatorService,
-          useValue: { validateModel: validateModelSpy, validateEntityIdentity: validateEntityIdentitySpy }
+          useValue: { validateModel: validateModelSpy, validateForSql: validateForSqlSpy }
         },
         { provide: AiOperationGuardService, useValue: {} },
         {
@@ -468,13 +481,26 @@ describe('DesignerStateService — 删除二次确认 / 关系 / 类型变更', 
   describe('SQL generation validation', () => {
     beforeEach(() => {
       entitiesSignal.set([{ id: 'e1', name: 'User', modelDesignId: 'design-1' }]);
-      validateEntityIdentitySpy.mockReturnValue({
-        valid: false,
-        errors: ['validation.entityNameAlreadyExists']
-      });
+    });
+
+    it('MUST name the relation whose columns or join table would clash', () => {
+      allRelationsSignal.set([{ id: 'r1', name: 'author', designEntityId: 'e1', mappedEntityId: 'e1' }]);
+      validateForSqlSpy.mockReturnValue(
+        sqlValidation({ relationErrors: new Map([['r1', ['validation.foreignKeyColumnDuplicated']]]) })
+      );
+
+      service.onGenerateSql();
+
+      expect(service.generatedFiles()).toEqual([]);
+      expect(service.generatedErrors()).toEqual([
+        `User.author: ${DEFAULT_TRANSLATIONS.validation.foreignKeyColumnDuplicated}`
+      ]);
     });
 
     it('MUST block CREATE SQL generation for an invalid model', () => {
+      validateForSqlSpy.mockReturnValue(
+        sqlValidation({ entityErrors: new Map([['e1', ['validation.entityNameAlreadyExists']]]) })
+      );
       service.onGenerateSql();
 
       expect(service.generatedFiles()).toEqual([]);
@@ -834,7 +860,7 @@ describe('DesignerStateService — 空目标、可选数据和计算状态', () 
               relationErrors: new Map(),
               globalErrors: []
             })),
-            validateEntityIdentity: vi.fn().mockReturnValue({ valid: true, errors: [] })
+            validateForSql: vi.fn(() => sqlValidation())
           }
         },
         { provide: AiOperationGuardService, useValue: {} },

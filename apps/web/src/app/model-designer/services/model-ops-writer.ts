@@ -3,7 +3,7 @@ import type { AiaoRx, UUID } from '@aiao/rx';
 import { firstValueFrom, type Observable } from 'rxjs';
 import { DesignEntity, DesignIndex, DesignProperty, DesignRelation } from '../models/index.js';
 import { calculateLayout } from './ai-model-layout';
-import { nextSortOrder } from './entity-utils';
+import { leavesKeyValue, nextSortOrder } from './entity-utils';
 
 type DesignRow = DesignEntity | DesignProperty | DesignRelation | DesignIndex;
 type DesignClass = typeof DesignEntity | typeof DesignProperty | typeof DesignRelation | typeof DesignIndex;
@@ -17,7 +17,7 @@ function uuid(value: string): UUID {
   return value as UUID;
 }
 
-function byField(field: 'modelDesignId' | 'designEntityId', value: string) {
+function byField(field: 'modelDesignId' | 'designEntityId' | 'parentId', value: string) {
   return { combinator: 'and' as const, rules: [{ field, operator: '=' as const, value }] };
 }
 
@@ -126,7 +126,12 @@ const STEPS: { [K in ModelOp['op']]: Step<K> } = {
     batch.add(batch.create, DesignProperty, row);
   },
   updateProperty: async (batch, { propertyId, changes }) => {
-    batch.add(batch.update, DesignProperty, Object.assign(await load(DesignProperty, propertyId), changes));
+    const property = await load<DesignProperty>(DesignProperty, propertyId);
+    if (leavesKeyValue(property.propertyType, changes.propertyType)) {
+      const nested = await firstValueFrom(DesignProperty.find({ where: byField('parentId', propertyId) }));
+      for (const child of nested) batch.add(batch.remove, DesignProperty, child);
+    }
+    batch.add(batch.update, DesignProperty, Object.assign(property, changes));
   },
   removeProperty: async (batch, { propertyId }) => {
     batch.add(batch.remove, DesignProperty, await load(DesignProperty, propertyId));

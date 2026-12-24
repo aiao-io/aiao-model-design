@@ -84,13 +84,13 @@ describe('designToSqlSchema + generateCreateSql', () => {
       expect.arrayContaining(['id', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'email'])
     );
     expect(users?.columns.find(c => c.name === 'id')?.primaryKey).toBe(true);
-    expect(users?.columns.find(c => c.name === 'email')?.unique).toBe(true);
 
     const result = generateCreateSql(schema);
     expect(result.sql).toContain('CREATE TABLE users');
     expect(result.sql).toContain('CREATE TABLE posts');
     expect(result.sql).toContain('CREATE TABLE "order"');
-    expect(result.sql).toContain('email text NOT NULL UNIQUE');
+    expect(result.sql).toContain('email text NOT NULL\n');
+    expect(result.sql).toContain('CREATE UNIQUE INDEX idx_public_users_email ON users (email);');
     expect(result.sql).toContain("CHECK (status IN ('draft', 'published'))");
     expect(result.sql).toContain('FOREIGN KEY (author_id) REFERENCES users (id) ON DELETE CASCADE');
     expect(result.sql).toContain('CREATE INDEX idx_posts_status ON posts (status)');
@@ -145,6 +145,63 @@ describe('designToSqlSchema + generateCreateSql', () => {
     expect(new Set(posts?.foreignKeys.map(fk => fk.name)).size).toBe(2);
   });
 
+  it.each([
+    ['MANY_TO_ONE', 'RESTRICT'],
+    ['ONE_TO_ONE', 'CASCADE']
+  ])('writes the default delete action of a %s relation and leaves ON UPDATE out', (relationKind, keyword) => {
+    const input = threeEntityDesign();
+    Object.assign(input.relations[0], { relationKind, onDeleteAction: null });
+
+    expect(generateCreateSql(designToSqlSchema(input)).sql).toContain(
+      `REFERENCES users (id) ON DELETE ${keyword} DEFERRABLE INITIALLY DEFERRED;`
+    );
+  });
+
+  it('creates one join table per many-to-many pair, after the tables it links', () => {
+    const { sql } = generateCreateSql(
+      designToSqlSchema({
+        entities: [
+          { id: 'post', name: 'Post', tableName: 'posts' },
+          { id: 'tag', name: 'Tag', entityNamespace: 'Blog' }
+        ],
+        properties: [],
+        relations: [
+          {
+            id: 'r1',
+            name: 'tags',
+            relationKind: 'MANY_TO_MANY',
+            designEntityId: 'post',
+            mappedEntityId: 'tag',
+            mappedPropertyId: 'r2'
+          },
+          {
+            id: 'r2',
+            name: 'posts',
+            relationKind: 'MANY_TO_MANY',
+            designEntityId: 'tag',
+            mappedEntityId: 'post',
+            mappedPropertyId: 'r1'
+          }
+        ],
+        indexes: [],
+        propertyEntityIds: {}
+      })
+    );
+
+    expect(sql.match(/CREATE SCHEMA .*/g)).toEqual([
+      'CREATE SCHEMA IF NOT EXISTS blog;',
+      'CREATE SCHEMA IF NOT EXISTS blog_public;'
+    ]);
+    expect(sql.match(/CREATE TABLE \S+/g)).toEqual([
+      'CREATE TABLE posts',
+      'CREATE TABLE blog."Tag"',
+      'CREATE TABLE blog_public."Post_Tag"'
+    ]);
+    expect(sql).toContain('  "tagsId" uuid NOT NULL,\n  "postsId" uuid NOT NULL\n);');
+    expect(sql).toContain('FOREIGN KEY ("tagsId") REFERENCES blog."Tag" (id) ON DELETE CASCADE');
+    expect(sql).toContain('FOREIGN KEY ("postsId") REFERENCES posts (id) ON DELETE CASCADE');
+  });
+
   it('creates each non-public namespace once and qualifies the tables in it', () => {
     const { sql, escapedIdentifiers } = generateCreateSql(
       designToSqlSchema({
@@ -174,7 +231,7 @@ describe('designToSqlSchema + generateCreateSql', () => {
       'CREATE TABLE users',
       'CREATE TABLE "order".orders'
     ]);
-    expect(sql).toContain('ALTER TABLE blog.posts ADD CONSTRAINT "fk_posts_authorId"');
+    expect(sql).toContain('ALTER TABLE blog.posts ADD CONSTRAINT "blog.posts_authorId_fk"');
     expect(sql).toContain('REFERENCES users (id)');
     expect(sql).toContain('REFERENCES blog.posts (id)');
     expect(escapedIdentifiers).toContain('order');
