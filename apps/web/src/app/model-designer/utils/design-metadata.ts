@@ -24,6 +24,11 @@ export function toNamespace(namespace: string | null | undefined): Lowercase<str
   return (namespace?.trim().toLowerCase() || undefined) as Lowercase<string> | undefined;
 }
 
+/** 一对一外键列的唯一索引名，与运行时的 PGlite 适配器拼法一致；用的是关系名，不是列名。 */
+export function toUniqueIndexName(namespace: string | undefined, tableName: string, relationName: string): string {
+  return `idx_${namespace ?? 'public'}_${tableName}_${toMemberName(relationName)}`;
+}
+
 /** 外键列在这一侧的关系：多对一与一对一。 */
 export function hasForeignKey(relationKind: string): boolean {
   return relationKind === 'MANY_TO_ONE' || relationKind === 'ONE_TO_ONE';

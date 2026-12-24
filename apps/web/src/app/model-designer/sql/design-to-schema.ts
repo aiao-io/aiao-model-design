@@ -8,7 +8,8 @@ import {
   toMemberName,
   toNamespace,
   toOnDeleteAction,
-  toOnUpdateAction
+  toOnUpdateAction,
+  toUniqueIndexName
 } from '../utils/design-metadata';
 import { defaultValueToSql } from './default-value';
 import { mapPropertyTypeToPg } from './property-type-map';
@@ -159,7 +160,11 @@ export function designToSqlSchema(input: DesignSqlInput): SqlSchema {
         onUpdate: toOnUpdateAction(rel.onUpdateAction)
       });
       if (rel.relationKind === 'ONE_TO_ONE') {
-        indexes.push({ name: `uq_${resolveTableName(entity)}_${fkCol}`, columns: [fkCol], unique: true });
+        indexes.push({
+          name: toUniqueIndexName(resolveSchema(entity), resolveTableName(entity), rel.name),
+          columns: [fkCol],
+          unique: true
+        });
       }
     }
 

@@ -1,4 +1,4 @@
-import { ENTITY_BASE_METADATA_OPTIONS, transitionMetadata } from '@aiao/rx';
+import { ENTITY_BASE_METADATA_OPTIONS, RelationKind, transitionMetadata } from '@aiao/rx';
 import { TREE_ADJACENCY_LIST_ENTITY_BASE_OPTIONS } from '@aiao/rx-plugin-tree';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
@@ -73,6 +73,7 @@ describe('client and SQL schema consistency', () => {
       id: 'comment',
       name: 'Comment',
       tableName: 'comments',
+      entityNamespace: 'Blog',
       extendsBase: 'EntityBase'
     } as unknown as DesignEntity;
     const post = {
@@ -115,8 +116,16 @@ describe('client and SQL schema consistency', () => {
       ...(runtime.foreignKeyColumnNames ?? [])
     ]);
     expect(comments?.foreignKeys.map(foreignKey => foreignKey.column)).toEqual(['postId', 'pinnedOnId', 'origin_id']);
-    // 运行时给一对一的外键列建唯一索引
-    expect(comments?.indexes.filter(index => index.unique).map(index => index.columns)).toEqual([['pinnedOnId']]);
+    // 运行时给一对一的外键列建唯一索引，名字由 PGlite 适配器按「idx_命名空间_表名_关系名」拼出
+    const oneToOne = (runtime.foreignKeyRelations ?? []).filter(relation => relation.kind === RelationKind.ONE_TO_ONE);
+    expect(oneToOne).toHaveLength(1);
+    expect(comments?.indexes).toEqual(
+      oneToOne.map(relation => ({
+        name: `idx_${runtime.namespace}_${runtime.tableName}_${relation.name}`,
+        columns: [relation.columnName],
+        unique: true
+      }))
+    );
   });
 
   it.each([

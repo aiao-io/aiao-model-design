@@ -231,13 +231,40 @@ describe('生成的 SQL 在 PostgreSQL 上执行', () => {
     ).toThrow('duplicate key value violates unique constraint');
   });
 
+  it('实体引用自己：默认不可空时第一行只能指向自己，SET NULL 时可以为空', () => {
+    const [founder, employee] = [POST, COMMENT];
+    const people = design(
+      [entity('people', 'Person')],
+      [
+        belongsTo('boss', 'people', { designEntityId: 'people' }),
+        belongsTo('mentor', 'people', { designEntityId: 'people', onDeleteAction: 'SET_NULL' })
+      ]
+    );
+    const insert = (id: string, boss: string, mentor: string) =>
+      `INSERT INTO people (${BASE_COLUMNS}, "bossId", "mentorId") VALUES ('${id}', now(), now(), ${boss}, ${mentor});`;
+
+    expect(
+      execute(
+        people,
+        `${insert(founder, `'${founder}'`, `'${employee}'`)}
+         ${insert(employee, `'${founder}'`, 'NULL')}
+         DELETE FROM people WHERE id = '${employee}';
+         SELECT jsonb_build_array(id, "bossId", "mentorId") FROM people;`
+      )
+    ).toEqual([[founder, founder, null]]);
+    expect(() => execute(people, insert(founder, 'NULL', 'NULL'))).toThrow('violates not-null constraint');
+  });
+
   it('实体按命名空间建在各自的 schema 里，能跨 schema 引用', () => {
     const input: DesignSqlInput = {
       entities: [
         { id: 'comment', name: 'Comment', entityNamespace: 'Blog' },
         { id: 'post', name: 'Post', entityNamespace: 'public' }
       ],
-      relations: [belongsTo('post', 'post', { designEntityId: 'comment' })],
+      relations: [
+        belongsTo('post', 'post', { designEntityId: 'comment' }),
+        belongsTo('pinnedOn', 'post', { designEntityId: 'comment', relationKind: 'ONE_TO_ONE' })
+      ],
       properties: [{ id: 'body', name: 'body', propertyType: 'string', isRequired: true }],
       indexes: [{ id: 'i', designEntityId: 'comment', propertyIds: ['body'] }],
       propertyEntityIds: { body: 'comment' }
@@ -246,14 +273,19 @@ describe('生成的 SQL 在 PostgreSQL 上执行', () => {
     const rows = execute(
       input,
       `INSERT INTO "Post" (${BASE_COLUMNS}) VALUES ('${POST}', now(), now());
-       INSERT INTO blog."Comment" (${BASE_COLUMNS}, body, "postId") VALUES ('${COMMENT}', now(), now(), 'hi', '${POST}');
+       INSERT INTO blog."Comment" (${BASE_COLUMNS}, body, "postId", "pinnedOnId")
+         VALUES ('${COMMENT}', now(), now(), 'hi', '${POST}', '${POST}');
        SELECT jsonb_build_array(table_schema, table_name) FROM information_schema.tables
-        WHERE table_schema IN ('design_sql', 'blog') ORDER BY table_name;`
+        WHERE table_schema IN ('design_sql', 'blog') ORDER BY table_name;
+       SELECT jsonb_build_array(i.relname, x.indisunique) FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid
+        WHERE i.relnamespace = 'blog'::regnamespace AND NOT x.indisprimary ORDER BY i.relname;`
     );
 
     expect(rows).toEqual([
       ['blog', 'Comment'],
-      ['design_sql', 'Post']
+      ['design_sql', 'Post'],
+      ['idx_Comment_body', false],
+      ['idx_blog_Comment_pinnedOn', true]
     ]);
   });
 
