@@ -1,0 +1,192 @@
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { CASCADE_ACTIONS } from '../../constants/options';
+import { designToSqlSchema, generateCreateSql } from '../../sql';
+import type {
+  DesignSqlInput,
+  DesignSqlInputEntity,
+  DesignSqlInputProperty,
+  DesignSqlInputRelation
+} from '../../sql/types';
+
+/**
+ * 把设计器生成的 SQL 放到真实的 PostgreSQL 上执行，核对建出来的表，而不是比对字符串。
+ *
+ * 由 `aiao-model-design-web:test-sql` 运行，数据库是本地 Trigger.dev 栈里的 Postgres；
+ * 每条用例在自己的 schema 里建表，事务结束时回滚，库里不留东西。
+ */
+const TRIGGER_LOCAL = resolve(import.meta.dirname, '../../../../../../../scripts/trigger/trigger-local.mjs');
+
+/** 执行设计对应的 DDL 和随后的语句，返回查询结果；每行查询结果是一个 JSON 值。 */
+function execute(input: DesignSqlInput, statements: string): unknown[] {
+  const sql = [
+    'BEGIN;',
+    'CREATE SCHEMA design_sql;',
+    'SET LOCAL search_path TO design_sql;',
+    generateCreateSql(designToSqlSchema(input)).sql,
+    statements,
+    'ROLLBACK;'
+  ].join('\n');
+  const { status, stdout, stderr } = spawnSync(process.execPath, [TRIGGER_LOCAL, 'psql'], {
+    input: sql,
+    encoding: 'utf8'
+  });
+  if (status !== 0) throw new Error(`PostgreSQL 拒绝了生成的 SQL：\n${stderr}\n${sql}`);
+  return stdout
+    .split('\n')
+    .filter(Boolean)
+    .map(line => JSON.parse(line) as unknown);
+}
+
+const entity = (id: string, name: string): DesignSqlInputEntity => ({
+  id,
+  name,
+  tableName: id,
+  extendsBase: 'EntityBase'
+});
+
+const design = (
+  entities: DesignSqlInputEntity[],
+  relations: DesignSqlInputRelation[],
+  properties: DesignSqlInputProperty[] = []
+): DesignSqlInput => ({
+  entities,
+  relations,
+  properties,
+  indexes: [],
+  propertyEntityIds: Object.fromEntries(properties.map(property => [property.id, entities[0].id]))
+});
+
+const belongsTo = (
+  name: string,
+  target: string,
+  overrides: Partial<DesignSqlInputRelation> = {}
+): DesignSqlInputRelation => ({
+  id: name,
+  name,
+  relationKind: 'MANY_TO_ONE',
+  mappedEntityId: target,
+  designEntityId: 'comments',
+  ...overrides
+});
+
+const COMMENTS_AND_POSTS = [entity('comments', 'Comment'), entity('posts', 'Post')];
+const POST = '019b0000-0000-7000-8000-000000000001';
+const MOVED_POST = '019b0000-0000-7000-8000-000000000002';
+const COMMENT = '019b0000-0000-7000-8000-000000000003';
+const BASE_COLUMNS = 'id, "createdAt", "updatedAt"';
+
+describe('生成的 SQL 在 PostgreSQL 上执行', () => {
+  it('四种级联动作：ON DELETE 与 ON UPDATE 都建成对应的外键', () => {
+    const relations = CASCADE_ACTIONS.map(action =>
+      belongsTo(action.toLowerCase(), 'posts', {
+        columnName: action.toLowerCase(),
+        onDeleteAction: action,
+        onUpdateAction: action
+      })
+    );
+
+    // confdeltype / confupdtype：a = NO ACTION，c = CASCADE，n = SET NULL，r = RESTRICT
+    const constraints = execute(
+      design(COMMENTS_AND_POSTS, relations),
+      `SELECT jsonb_build_array(a.attname, c.confdeltype, c.confupdtype)
+         FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        WHERE c.contype = 'f' AND c.connamespace = 'design_sql'::regnamespace
+        ORDER BY a.attname;`
+    );
+
+    expect(constraints).toEqual([
+      ['cascade', 'c', 'c'],
+      ['no_action', 'a', 'a'],
+      ['restrict', 'r', 'r'],
+      ['set_null', 'n', 'n']
+    ]);
+  });
+
+  it('删除被引用的行时 SET NULL 清空外键，更新主键时 CASCADE 跟着改', () => {
+    const relations = [belongsTo('post', 'posts', { onDeleteAction: 'SET_NULL', onUpdateAction: 'CASCADE' })];
+
+    const foreignKeys = execute(
+      design(COMMENTS_AND_POSTS, relations),
+      `INSERT INTO posts (${BASE_COLUMNS}) VALUES ('${POST}', now(), now());
+       INSERT INTO comments (${BASE_COLUMNS}, "postId") VALUES ('${COMMENT}', now(), now(), '${POST}');
+       UPDATE posts SET id = '${MOVED_POST}';
+       SELECT jsonb_build_array("postId") FROM comments;
+       DELETE FROM posts;
+       SELECT jsonb_build_array("postId") FROM comments;`
+    );
+
+    expect(foreignKeys).toEqual([[MOVED_POST], [null]]);
+  });
+
+  it('外键列按关系命名：指向同一个实体的两条关系各有一列，自己填的列名照用', () => {
+    const relations = [
+      belongsTo('author', 'users'),
+      belongsTo('reviewer', 'users'),
+      belongsTo('editor', 'users', { columnName: 'edited_by' })
+    ];
+
+    const [columns] = execute(
+      design([entity('comments', 'Comment'), entity('users', 'User')], relations),
+      `SELECT jsonb_agg(column_name ORDER BY ordinal_position) FROM information_schema.columns
+        WHERE table_schema = 'design_sql' AND table_name = 'comments';`
+    );
+
+    expect(columns).toEqual([
+      'id',
+      'createdAt',
+      'updatedAt',
+      'createdBy',
+      'updatedBy',
+      'authorId',
+      'reviewerId',
+      'edited_by'
+    ]);
+  });
+
+  it('默认值按属性类型写入', () => {
+    const defaults: [name: string, propertyType: string, defaultValue: string, stored: unknown][] = [
+      ['answer', 'string', '42', '42'],
+      ['agentCode', 'string', '007', '007'],
+      ['flag', 'string', 'null', 'null'],
+      ['quote', 'string', "it's", "it's"],
+      ['level', 'enum', '1', '1'],
+      ['total', 'number', '42', 42],
+      ['enabled', 'boolean', 'true', true],
+      ['settings', 'json', '{"theme":"dark"}', { theme: 'dark' }],
+      ['score', 'json', '42', 42],
+      ['tags', 'stringArray', '["a","it\'s"]', ['a', "it's"]],
+      ['weights', 'numberArray', '[1,2.5]', [1, 2.5]],
+      ['noTags', 'stringArray', '[]', []]
+    ];
+    const properties = defaults.map(([name, propertyType, defaultValue], index) => ({
+      id: name,
+      name,
+      propertyType,
+      defaultValue,
+      isRequired: true,
+      sortOrder: String(index).padStart(2, '0')
+    }));
+
+    const [row] = execute(
+      design([entity('items', 'Item')], [], properties),
+      `INSERT INTO items (${BASE_COLUMNS}) VALUES ('${POST}', now(), now());
+       SELECT to_jsonb(items) FROM items;`
+    );
+
+    expect(row).toMatchObject(Object.fromEntries(defaults.map(([name, , , stored]) => [name, stored])));
+  });
+
+  it('日期默认值 now() 取写入时刻，不是建表时刻', () => {
+    const publishedAt = { id: 'p', name: 'publishedAt', propertyType: 'date', defaultValue: 'now()', isRequired: true };
+
+    const [columnDefault] = execute(
+      design([entity('items', 'Item')], [], [publishedAt]),
+      `SELECT jsonb_build_array(column_default) FROM information_schema.columns
+        WHERE table_schema = 'design_sql' AND column_name = 'publishedAt';`
+    );
+
+    expect(columnDefault).toEqual(['now()']);
+  });
+});

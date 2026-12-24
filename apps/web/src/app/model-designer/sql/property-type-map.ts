@@ -2,6 +2,8 @@
  * PropertyType → PostgreSQL 类型映射
  */
 
+import { quoteLiteral } from './quote';
+
 /** 映射结果 */
 export interface PgTypeMapping {
   type: string;
@@ -28,7 +30,7 @@ export function mapPropertyTypeToPg(
     case 'enum': {
       const values = (enumValues ?? []).filter(v => v.length > 0);
       if (values.length === 0 || !quotedColumn) return { type: 'text' };
-      const list = values.map(v => `'${v.replaceAll("'", "''")}'`).join(', ');
+      const list = values.map(quoteLiteral).join(', ');
       return { type: 'text', check: `${quotedColumn} IN (${list})` };
     }
     case 'number':

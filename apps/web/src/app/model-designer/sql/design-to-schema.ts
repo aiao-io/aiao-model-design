@@ -1,12 +1,15 @@
 /**
  * Design 快照 → SqlSchema
  */
+import { toMemberName, toOnDeleteAction, toOnUpdateAction } from '../utils/design-metadata';
+import { defaultValueToSql } from './default-value';
 import { mapPropertyTypeToPg } from './property-type-map';
 import { quoteIdent } from './quote';
 import type {
   DesignSqlInput,
   DesignSqlInputEntity,
   DesignSqlInputProperty,
+  DesignSqlInputRelation,
   SqlColumn,
   SqlForeignKey,
   SqlIndex,
@@ -14,12 +17,13 @@ import type {
   SqlTable
 } from './types';
 
+/** `EntityBase` 声明的属性；它们没有指定列名，列名就是属性名。 */
 const ENTITY_BASE_COLUMNS: SqlColumn[] = [
   { name: 'id', type: 'uuid', nullable: false, primaryKey: true, unique: true },
-  { name: 'created_at', type: 'timestamptz', nullable: false },
-  { name: 'updated_at', type: 'timestamptz', nullable: false },
-  { name: 'created_by', type: 'text', nullable: true },
-  { name: 'updated_by', type: 'text', nullable: true }
+  { name: 'createdAt', type: 'timestamptz', nullable: false },
+  { name: 'updatedAt', type: 'timestamptz', nullable: false },
+  { name: 'createdBy', type: 'text', nullable: true },
+  { name: 'updatedBy', type: 'text', nullable: true }
 ];
 
 /**
@@ -32,12 +36,19 @@ export function resolveTableName(entity: DesignSqlInputEntity): string {
 }
 
 /**
- * 解析物理列名
+ * 解析物理列名：优先 columnName，否则与运行时一样用属性名
  */
 export function resolveColumnName(property: DesignSqlInputProperty): string {
   const raw = property.columnName?.trim();
   if (raw) return raw;
-  return toSnakeCase(property.name);
+  return toMemberName(property.name);
+}
+
+/**
+ * 解析外键列名：优先 columnName，否则与运行时一样用「关系名 + Id」
+ */
+function resolveForeignKeyColumn(relation: DesignSqlInputRelation): string {
+  return relation.columnName?.trim() || `${toMemberName(relation.name)}Id`;
 }
 
 function toSnakeCase(name: string): string {
@@ -86,7 +97,7 @@ export function designToSqlSchema(input: DesignSqlInput): SqlSchema {
         type: mapping.type,
         nullable,
         unique: prop.isUnique === true,
-        defaultValue: prop.defaultValue ?? null,
+        defaultValue: defaultValueToSql(prop.propertyType, mapping.type, prop.defaultValue),
         check: mapping.check ?? null
       });
     }
@@ -97,7 +108,7 @@ export function designToSqlSchema(input: DesignSqlInput): SqlSchema {
       if (!isFkSide(rel.relationKind)) continue;
       const target = input.entities.find(e => e.id === rel.mappedEntityId);
       if (!target) continue;
-      const fkCol = rel.columnName?.trim() || toSnakeCase(`${target.name}Id`);
+      const fkCol = resolveForeignKeyColumn(rel);
       // ensure FK column exists
       if (!columns.some(c => c.name === fkCol)) {
         columns.push({ name: fkCol, type: 'uuid', nullable: true });
@@ -107,8 +118,8 @@ export function designToSqlSchema(input: DesignSqlInput): SqlSchema {
         column: fkCol,
         refTable: resolveTableName(target),
         refColumn: 'id',
-        onDelete: rel.onDeleteAction ?? null,
-        onUpdate: rel.onUpdateAction ?? null
+        onDelete: toOnDeleteAction(rel.onDeleteAction),
+        onUpdate: toOnUpdateAction(rel.onUpdateAction)
       });
     }
 

@@ -1,5 +1,5 @@
 /**
- * PostgreSQL 标识符转义
+ * PostgreSQL 标识符与字面量转义
  */
 
 /** 常见 PG 保留字（小写）；用于决定是否强制双引号 */
@@ -124,6 +124,14 @@ export function needsQuotes(name: string): boolean {
 export function quoteIdent(name: string): string {
   if (!needsQuotes(name)) return name;
   return `"${name.replaceAll('"', '""')}"`;
+}
+
+/**
+ * 将文本写成 SQL 字符串字面量
+ * @param value - 原始文本
+ */
+export function quoteLiteral(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
 }
 
 /**

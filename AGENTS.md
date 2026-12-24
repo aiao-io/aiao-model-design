@@ -47,6 +47,7 @@ pnpm nx run aiao-model-design:verify            # 全部门禁：需求、lint�
 pnpm nx run aiao-model-design:trigger-down      # 停止本地 Trigger.dev，保留数据卷
 pnpm nx run aiao-model-design-agent:dev         # 只跑智能体开发会话（需要自建实例，见 README）
 pnpm nx run aiao-model-design-web:generate-models  # 改实体后重新生成模型
+pnpm nx run aiao-model-design-web:test-sql       # 在 PostgreSQL 上执行设计器生成的 SQL（需要 Docker，借用本地 Trigger.dev 栈的 Postgres）
 pnpm nx run aiao-model-design-web-e2e:e2e        # 运行 Web Chromium 用例（冒烟 + AI 面板）
 pnpm nx run aiao-model-design-web:serve:agent-fixture  # 脚本化智能体预览 AI 面板（4430，不需要 Worker 与 Trigger.dev）
 ```

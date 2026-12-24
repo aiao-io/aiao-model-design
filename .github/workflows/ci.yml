@@ -12,6 +12,7 @@ name: CI
 #   - aiao-model-design-web-e2e:e2e（含 web:build-agent-fixture）；aiao-model-design-api:test-worker
 #   - 本地开发栈冒烟（dev-stack job）：dev-ports、trigger-up/status/down、dev-config。
 #     status 逐个检查容器：常驻服务 running、有健康检查的 healthy、一次性服务以 0 退出，且都没有重启过。
+#   - aiao-model-design-web:test-sql：设计器生成的 SQL 放到真实的 PostgreSQL 上执行，借用 dev-stack job 里那份 Postgres。
 #
 # 不在 CI 跑的目标与原因：
 #   - 常驻进程，只服务本机开发、不会自己结束，也不产出验证结论：
@@ -24,8 +25,8 @@ name: CI
 #     模型供应商密钥；项目与 key 要在 Trigger.dev 控制台里用魔法链接登录后手工创建（见 README），runner 上做不到。
 #   - aiao-model-design-api:deploy、aiao-model-design-agent:deploy：发布到 Cloudflare / Trigger.dev，需要生产凭据。
 #   - aiao-model-design:verify：本地一键聚合，覆盖 main / e2e job 里的 Nx 目标（需求与脚本门禁、全部项目的 lint /
-#     typecheck / test、web 与 api 构建、密钥扫描、test-worker、e2e）；格式检查、生成物漂移检查和 dev-stack
-#     冒烟不在 verify 里，只在 CI 跑。
+#     typecheck / test、web 与 api 构建、密钥扫描、test-worker、e2e）；格式检查、生成物漂移检查、dev-stack
+#     冒烟和要连 Postgres 的 web:test-sql 不在 verify 里，只在 CI 跑。
 #   - web-e2e 的 e2e-ci / e2e-ci--*：Nx 对同一批用例的按文件拆分，CI 直接跑 e2e。
 
 on:
@@ -133,6 +134,9 @@ jobs:
       # 依赖的 dev-ports / trigger-up 上面已分步跑过
       - name: Write local dev config
         run: pnpm nx run aiao-model-design:dev-config --excludeTaskDependencies --output-style=static
+      # 用上面那份 Postgres 执行设计器生成的 SQL；用例在事务里跑完回滚，不碰 Trigger.dev 的库
+      - name: Generated SQL runs on PostgreSQL
+        run: pnpm nx run aiao-model-design-web:test-sql --excludeTaskDependencies --output-style=static
       - name: Trigger.dev logs
         if: failure()
         run: pnpm nx run aiao-model-design:trigger-logs --output-style=static

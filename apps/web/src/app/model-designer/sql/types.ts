@@ -9,6 +9,7 @@ export interface SqlColumn {
   nullable: boolean;
   primaryKey?: boolean;
   unique?: boolean;
+  /** `DEFAULT` 后面的 SQL 表达式 */
   defaultValue?: string | null;
   /** 可选 CHECK 表达式（不含 CHECK 关键字），如 `"status" IN ('a','b')` */
   check?: string | null;

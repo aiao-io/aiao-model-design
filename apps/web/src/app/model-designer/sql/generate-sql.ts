@@ -4,23 +4,13 @@
 import { quoteIdent, trackEscaped } from './quote';
 import type { GenerateSqlResult, SqlColumn, SqlSchema, SqlTable } from './types';
 
-function formatDefault(value: string | null | undefined): string | null {
-  if (value == null || value === '') return null;
-  const trimmed = value.trim();
-  if (/^(true|false|null)$/i.test(trimmed)) return trimmed.toLowerCase();
-  if (/^-?\d+(\.\d+)?$/.test(trimmed)) return trimmed;
-  if (trimmed.startsWith("'") && trimmed.endsWith("'")) return trimmed;
-  return `'${trimmed.replaceAll("'", "''")}'`;
-}
-
 function columnLine(table: string, col: SqlColumn, escaped: Set<string>): string {
   trackEscaped(escaped, `${table}.${col.name}`, col.name);
   const parts = [quoteIdent(col.name), col.type];
   if (col.primaryKey) parts.push('PRIMARY KEY');
   if (!col.nullable && !col.primaryKey) parts.push('NOT NULL');
   if (col.unique && !col.primaryKey) parts.push('UNIQUE');
-  const def = formatDefault(col.defaultValue);
-  if (def != null) parts.push(`DEFAULT ${def}`);
+  if (col.defaultValue) parts.push(`DEFAULT ${col.defaultValue}`);
   if (col.check) parts.push(`CHECK (${col.check})`);
   return `  ${parts.join(' ')}`;
 }

@@ -199,6 +199,36 @@ describe('CodeGeneratorService', () => {
       expect(result.properties?.[0]?.default).toBe('hello world');
     });
 
+    it.each([
+      ['string', '42', '42'],
+      ['string', 'true', 'true'],
+      ['string', '"quoted"', '"quoted"'],
+      ['enum', '1', '1'],
+      ['uuid', '42', '42'],
+      ['date', '2026', '2026'],
+      ['integer', '42', 42],
+      ['boolean', 'false', false],
+      ['json', '42', 42],
+      ['stringArray', '["a"]', ['a']]
+    ])('MUST read a %s default %s by property type', (propertyType, defaultValue, expected) => {
+      const prop = { ...makeProp('p1', 'value', 'string'), propertyType, defaultValue } as unknown as DesignProperty;
+      const entity = makeEntity('e1', 'User');
+      const result = service.toMetadataOptions(entity, [prop], [], [], [entity], []);
+      expect(result.properties?.[0]?.default).toEqual(expected);
+    });
+
+    it('MUST read keyValue child defaults by child type', () => {
+      const parent = makeProp('p1', 'config', 'keyValue');
+      const children = [
+        { ...makeProp('c1', 'code', 'string', 'a0'), defaultValue: '42' },
+        { ...makeProp('c2', 'port', 'integer', 'a1'), defaultValue: '42' }
+      ] as unknown as DesignProperty[];
+      const entity = makeEntity('e1', 'User');
+      const result = service.toMetadataOptions(entity, [parent], [], [], [entity], [], new Map([['p1', children]]));
+      const property = result.properties?.[0] as { properties: KeyValuePropertyMetadata[] } | undefined;
+      expect(property?.properties.map(child => child.default)).toEqual(['42', 42]);
+    });
+
     it('MUST handle enum properties with enum values', () => {
       const prop = {
         ...makeProp('p1', 'status', 'enum'),

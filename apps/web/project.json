@@ -133,6 +133,17 @@
         }
       }
     },
+    "test-sql": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": [{ "projects": ["aiao-model-design"], "target": "trigger-up" }],
+      "metadata": {
+        "description": "把设计器生成的 SQL 放到真实的 PostgreSQL 上执行（借用本地 Trigger.dev 栈里的 Postgres，每条用例在事务里跑完回滚）；需要 Docker，CI 在 dev-stack job 里跑"
+      },
+      "options": {
+        "command": "vitest run --config apps/web/vitest.postgres.config.mts"
+      }
+    },
     "dev": {
       "executor": "@angular/build:dev-server",
       "continuous": true,
