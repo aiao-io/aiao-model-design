@@ -118,14 +118,17 @@ AI 面板的界面交互（2026-12-14，[MODEL-US-105](stories/agent/MODEL-US-10
 2026-12-24：「生成 SQL」要和「生成代码」描述同一个数据库。之前两边各写一套换算，SQL 里 `ON DELETE SET_NULL` 是语法错误，外键列按目标实体命名（`user_id`），生成的客户端却按关系命名（`authorId`）。
 
 - **表名与列名**：没填表名时用实体名（`BlogPost`）。没填列名时，属性列用属性名（`publishedAt`），外键列用「关系名 + Id」（`authorId`），`EntityBase` 的列是 `createdAt`、`updatedAt`、`createdBy`、`updatedBy`。自己填的表名和列名照用。依据是 `@aiao/rx` 的 `transitionMetadata`，[client-sql-schema-consistency.spec.ts](../apps/web/src/app/model-designer/__tests__/services/client-sql-schema-consistency.spec.ts) 拿它的结果核对。
-  - 之前默认的表名和列名都是 snake_case。已经用旧 SQL 建过库的，再次生成时表名和列名都会不同；要沿用旧名字，在设计里填上表名和列名。
+  - 之前默认的表名和列名都是 snake_case。已经用旧 SQL 建过库的，再次生成时表名和列名都会不同；要沿用旧名字，在设计里填上表名和列名。填了命名空间的实体，表会换到对应的 schema；外键列会变成不可空，已有空值的行要先处理。
   - 表名查重忽略大小写：PostgreSQL 里 `User` 与 `user` 是两张表，客户端本地的 SQLite 里是同一张。
+- **命名空间**：表建在实体命名空间（转成小写）对应的 schema 里，SQL 开头先 `CREATE SCHEMA IF NOT EXISTS`。没填或填 `public` 时不写 schema。
+- **外键列是否可空**：默认不可空，与运行时一致。级联动作（删除或更新）选了 `SET_NULL` 时可空，生成代码也同时标成可空：否则 PostgreSQL 里删除父行必然报错。设计里目前没有单独的「可空」选项。
+- **外键延迟检查**：外键都带 `DEFERRABLE INITIALLY DEFERRED`，提交事务时才检查。双向一对一的两边都不可空，要在同一个事务里插入。
+- **一对一**：外键列另建唯一索引（`uq_<表名>_<列名>`）。
 - **树实体**：表里有 `EntityBase` 的列，外加 `parentId`，它引用自己，删除父节点时连同子节点一起删。`hasChildren` 是查询时算出来的，不建列。
 - **级联动作**：设计里存枚举的键（`SET_NULL`），SQL 与生成代码都换成枚举的值（`SET NULL`）。
 - **默认值**：按属性类型读取。`string`、`enum`、`uuid`、`date` 照原样当文本，填 `42` 得到字符串 `42`，填 `"a"` 会连引号一起保留；其余类型按 JSON 解析。日期的 `now()` 与 `CURRENT_TIMESTAMP` 写成函数调用，取写入时刻。
 - **只写一处**：换算都在 [design-metadata.ts](../apps/web/src/app/model-designer/utils/design-metadata.ts)，生成代码与生成 SQL 共用。
 - **怎么验证**：`pnpm nx run aiao-model-design-web:test-sql` 把生成的 SQL 放到 PostgreSQL 上执行，再查建出来的表。仓库没有安装 PGlite，数据库借用本地 Trigger.dev 栈里的 Postgres，所以需要 Docker，不进 `verify`，CI 在 dev-stack job 里跑。
 - **还没对齐的**：
-  - 运行时把表建在实体命名空间对应的 schema 里，SQL 不写 schema。
-  - 一对一关系的外键列，运行时另建唯一索引，SQL 没有。
-  - 外键列在运行时默认不可空，SQL 一律可空。
+  - 没填级联动作时，运行时更新用 `RESTRICT`，删除时多对一用 `RESTRICT`、一对一用 `CASCADE`；SQL 不写，等于 `NO ACTION`。
+  - 多对多关系，运行时另建中间表，SQL 没有。

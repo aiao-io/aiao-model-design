@@ -529,6 +529,7 @@ export class DesignerStateService {
         id: e.id,
         name: e.name,
         tableName: e.tableName,
+        entityNamespace: e.entityNamespace,
         extendsBase: e.extendsBase
       })),
       properties: properties.map(p => ({

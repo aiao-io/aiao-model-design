@@ -127,7 +127,7 @@ describe('designToSqlSchema + generateCreateSql', () => {
     input.relations[0].onUpdateAction = action;
 
     expect(generateCreateSql(designToSqlSchema(input)).sql).toContain(
-      `REFERENCES users (id) ON DELETE ${keyword} ON UPDATE ${keyword};`
+      `REFERENCES users (id) ON DELETE ${keyword} ON UPDATE ${keyword} DEFERRABLE INITIALLY DEFERRED;`
     );
   });
 
@@ -143,6 +143,41 @@ describe('designToSqlSchema + generateCreateSql', () => {
 
     expect(posts?.foreignKeys.map(fk => fk.column)).toEqual(['authorId', 'reviewerId']);
     expect(new Set(posts?.foreignKeys.map(fk => fk.name)).size).toBe(2);
+  });
+
+  it('creates each non-public namespace once and qualifies the tables in it', () => {
+    const { sql, escapedIdentifiers } = generateCreateSql(
+      designToSqlSchema({
+        entities: [
+          { id: 'e1', name: 'Post', tableName: 'posts', entityNamespace: 'Blog' },
+          { id: 'e2', name: 'Tag', tableName: 'tags', entityNamespace: 'blog' },
+          { id: 'e3', name: 'User', tableName: 'users', entityNamespace: 'public' },
+          { id: 'e4', name: 'Order', tableName: 'orders', entityNamespace: 'order' }
+        ],
+        properties: [],
+        relations: [
+          { id: 'r1', name: 'author', relationKind: 'MANY_TO_ONE', designEntityId: 'e1', mappedEntityId: 'e3' },
+          { id: 'r2', name: 'post', relationKind: 'MANY_TO_ONE', designEntityId: 'e2', mappedEntityId: 'e1' }
+        ],
+        indexes: [],
+        propertyEntityIds: {}
+      })
+    );
+
+    expect(sql.match(/CREATE SCHEMA .*/g)).toEqual([
+      'CREATE SCHEMA IF NOT EXISTS blog;',
+      'CREATE SCHEMA IF NOT EXISTS "order";'
+    ]);
+    expect(sql.match(/CREATE TABLE \S+/g)).toEqual([
+      'CREATE TABLE blog.posts',
+      'CREATE TABLE blog.tags',
+      'CREATE TABLE users',
+      'CREATE TABLE "order".orders'
+    ]);
+    expect(sql).toContain('ALTER TABLE blog.posts ADD CONSTRAINT "fk_posts_authorId"');
+    expect(sql).toContain('REFERENCES users (id)');
+    expect(sql).toContain('REFERENCES blog.posts (id)');
+    expect(escapedIdentifiers).toContain('order');
   });
 
   it('lets a tree entity replace the inherited parent relation, as the runtime does', () => {

@@ -677,6 +677,14 @@ describe('DesignerStateService — 删除二次确认 / 关系 / 类型变更', 
       expect(entityClearSelectionSpy).toHaveBeenCalled();
     });
 
+    it('生成的 SQL 把表建在实体命名空间对应的 schema 里', () => {
+      entitiesSignal.set([{ id: 'e1', name: 'Order', tableName: 'orders', entityNamespace: 'Shop' }]);
+
+      service.onGenerateSql();
+
+      expect(service.generatedFiles()[0]?.content).toContain('CREATE TABLE shop.orders');
+    });
+
     it('客户端包归档或发布失败时保留错误并释放 busy 状态', async () => {
       archivePackageSpy.mockRejectedValueOnce('archive unavailable');
       publishPackageSpy.mockRejectedValueOnce(new Error('publish unavailable'));

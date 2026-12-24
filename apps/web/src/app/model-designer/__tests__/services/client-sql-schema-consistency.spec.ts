@@ -115,7 +115,52 @@ describe('client and SQL schema consistency', () => {
       ...(runtime.foreignKeyColumnNames ?? [])
     ]);
     expect(comments?.foreignKeys.map(foreignKey => foreignKey.column)).toEqual(['postId', 'pinnedOnId', 'origin_id']);
+    // 运行时给一对一的外键列建唯一索引
+    expect(comments?.indexes.filter(index => index.unique).map(index => index.columns)).toEqual([['pinnedOnId']]);
   });
+
+  it.each([
+    [null, null],
+    ['CASCADE', 'RESTRICT'],
+    ['SET_NULL', null],
+    [null, 'SET_NULL']
+  ])(
+    'agrees with the runtime on a foreign key with ON DELETE %s and ON UPDATE %s',
+    (onDeleteAction, onUpdateAction) => {
+      TestBed.configureTestingModule({ providers: [CodeGeneratorService] });
+      const service = TestBed.inject(CodeGeneratorService);
+      const comment = { id: 'comment', name: 'Comment', entityNamespace: 'Blog' } as unknown as DesignEntity;
+      const post = { id: 'post', name: 'Post' } as unknown as DesignEntity;
+      const relations = [
+        {
+          id: 'r1',
+          name: 'post',
+          relationKind: 'MANY_TO_ONE',
+          designEntityId: 'comment',
+          mappedEntityId: 'post',
+          onDeleteAction,
+          onUpdateAction
+        }
+      ] as unknown as DesignRelation[];
+
+      const runtime = transitionMetadata(
+        service.toMetadataOptions(comment, [], relations, [], [comment, post], relations),
+        ENTITY_BASE_METADATA_OPTIONS
+      );
+      const [table] = designToSqlSchema({
+        entities: [comment, post],
+        properties: [],
+        relations,
+        indexes: [],
+        propertyEntityIds: {}
+      }).tables;
+
+      const [relation] = runtime.foreignKeyRelations as { nullable?: boolean; mappedNamespace?: string }[];
+      expect(table.columns.find(column => column.name === 'postId')?.nullable).toBe(relation.nullable ?? false);
+      expect(table.schema ?? 'public').toBe(runtime.namespace);
+      expect(table.foreignKeys[0].refSchema ?? 'public').toBe(relation.mappedNamespace);
+    }
+  );
 
   it.each([
     ['EntityBase', [ENTITY_BASE_METADATA_OPTIONS]],

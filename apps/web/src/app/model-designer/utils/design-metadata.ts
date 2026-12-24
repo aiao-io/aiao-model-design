@@ -19,6 +19,31 @@ export function toMemberName(name: string): Uncapitalize<string> {
   return (name.charAt(0).toLowerCase() + name.slice(1)) as Uncapitalize<string>;
 }
 
+/** 实体的命名空间，运行时用它当 PostgreSQL 的 schema；没填时返回 `undefined`，即 `public`。 */
+export function toNamespace(namespace: string | null | undefined): Lowercase<string> | undefined {
+  return (namespace?.trim().toLowerCase() || undefined) as Lowercase<string> | undefined;
+}
+
+/** 外键列在这一侧的关系：多对一与一对一。 */
+export function hasForeignKey(relationKind: string): boolean {
+  return relationKind === 'MANY_TO_ONE' || relationKind === 'ONE_TO_ONE';
+}
+
+/**
+ * 外键列是否可空。运行时默认不可空；级联动作要清空它时必须可空，否则删除或改主键时必然报错。
+ */
+export function isForeignKeyNullable(relation: {
+  relationKind: string;
+  onDeleteAction?: string | null;
+  onUpdateAction?: string | null;
+}): boolean {
+  const clearing: CascadeAction = 'SET_NULL';
+  return (
+    hasForeignKey(relation.relationKind) &&
+    (relation.onDeleteAction === clearing || relation.onUpdateAction === clearing)
+  );
+}
+
 /** 级联动作：设计里存的是枚举的键（`SET_NULL`），生成器与 PostgreSQL 都认枚举的值（`SET NULL`）。 */
 export function toOnDeleteAction(action: string | null | undefined): OnDeleteAction | undefined {
   return action ? OnDeleteAction[action as CascadeAction] : undefined;
