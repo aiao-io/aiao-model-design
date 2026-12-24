@@ -22,6 +22,15 @@ async function clickNode(page: Page): Promise<void> {
   await expect(page.locator('lib-entity-panel')).toBeVisible();
 }
 
+/** 框选模式下按住空格临时切到移动模式，松开后切回来 */
+async function expectSpacePans(page: Page): Promise<void> {
+  await expect(boxSelect(page)).toHaveClass(/btn-primary/);
+  await page.keyboard.down('Space');
+  await expect(boxSelect(page)).not.toHaveClass(/btn-primary/);
+  await page.keyboard.up('Space');
+  await expect(boxSelect(page)).toHaveClass(/btn-primary/);
+}
+
 async function expectDeleteDialog(page: Page): Promise<void> {
   await expect(deleteDialog(page)).toBeVisible();
   await deleteDialog(page).getByRole('button', { name: '取消' }).click();
@@ -60,10 +69,42 @@ test.describe('设计器键盘操作', () => {
     await expectDeleteDialog(page);
 
     await boxSelect(page).click();
-    await expect(boxSelect(page)).toHaveClass(/btn-primary/);
-    await page.keyboard.down('Space');
-    await expect(boxSelect(page)).not.toHaveClass(/btn-primary/);
-    await page.keyboard.up('Space');
-    await expect(boxSelect(page)).toHaveClass(/btn-primary/);
+    await expectSpacePans(page);
+  });
+
+  test('鼠标点「+ 实体」后按空格是平移，不会再建一个', async ({ page }) => {
+    const add = page.getByRole('button', { name: '+ 实体' });
+    const rows = page.getByTestId('navigator-entity-row');
+    await page.goto('/model-designer/canvas');
+    await boxSelect(page).click();
+    await add.click();
+    await expect(rows).toHaveCount(1);
+    await expectSpacePans(page);
+
+    // 默认的移动模式下空格没有画布动作，也不能触发按钮；再用键盘新建一个，总数正好是 3
+    await page.getByRole('button', { name: '单选模式' }).click();
+    await add.click();
+    await expect(rows).toHaveCount(2);
+    await expect(add).not.toBeFocused();
+    await page.keyboard.press('Space');
+    await add.focus();
+    await page.keyboard.press('Space');
+    await expect(add).toBeFocused();
+    await expect(rows).toHaveCount(3);
+  });
+
+  test('鼠标点命名空间旁的新建按钮后按空格是平移，不会再建一个', async ({ page }) => {
+    const add = page.getByTestId('navigator-ns-add');
+    const rows = page.getByTestId('navigator-entity-row');
+    await openWithEntity(page);
+    await boxSelect(page).click();
+    await add.click();
+    await expect(rows).toHaveCount(2);
+    await expectSpacePans(page);
+
+    await add.focus();
+    await page.keyboard.press('Space');
+    await expect(add).toBeFocused();
+    await expect(rows).toHaveCount(3);
   });
 });

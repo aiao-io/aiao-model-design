@@ -34,7 +34,7 @@
                   class="btn btn-ghost btn-xs btn-square min-h-11 min-w-11 shrink-0 opacity-0 transition-opacity group-hover/ns:opacity-100 focus-visible:opacity-100 lg:min-h-0 lg:min-w-0 pointer-coarse:opacity-100"
                   [attr.aria-label]="t().navigator.addEntityToNamespace.replace('{namespace}', group.namespace)"
                   [title]="t().navigator.addEntityToNamespace.replace('{namespace}', group.namespace)"
-                  (click)="onAddEntityToNamespace($event, group.namespace)"
+                  (click)="onAddEntityToNamespace($event, group.namespace); releasePointerFocus($event)"
                   data-testid="navigator-ns-add"
                   type="button"
                 >

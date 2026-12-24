@@ -43,7 +43,8 @@ function belongsToTarget(e: KeyboardEvent): boolean {
 /**
  * 鼠标点击后让焦点离开按钮，接下来的按键归画布；键盘触发的点击（`detail` 为 0）保留焦点。
  *
- * 用在点完紧接着要按画布快捷键的按钮上：点「框选模式」后按住空格平移，点导航里的实体后按 Delete 删除。
+ * 用在点完紧接着要按画布快捷键的按钮上：点「框选模式」或新建实体后按住空格平移，点导航里的实体后按 Delete 删除。
+ * 新建按钮若留着焦点，空格会再建一个实体。
  */
 export function releasePointerFocus(event: MouseEvent): void {
   if (event.detail > 0) (event.currentTarget as HTMLElement).blur();

@@ -10,6 +10,7 @@ import {
   Redo2,
   Undo2
 } from 'lucide-angular';
+import { releasePointerFocus } from '../../designer-keyboard';
 import { MODEL_DESIGNER_TRANSLATIONS } from '../../i18n/translations';
 import type { ViewMode } from '../../interfaces/designer.interface';
 
@@ -34,6 +35,7 @@ export class DesignerToolbarComponent {
   protected readonly MoreHorizontal = MoreHorizontal;
   protected readonly PanelLeft = PanelLeft;
   protected readonly Plus = Plus;
+  protected readonly releasePointerFocus = releasePointerFocus;
   protected readonly t = inject(MODEL_DESIGNER_TRANSLATIONS);
   /** 工具栏主标题：优先当前实体名，未选中实体时回退为模型名 */
   protected readonly displayName = computed(() => this.entityName() ?? this.modelName() ?? this.t().toolbar.untitled);
