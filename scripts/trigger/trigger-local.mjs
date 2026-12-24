@@ -30,7 +30,6 @@ const ONE_SHOT_SERVICES = ['s2-init'];
 const TRIGGER_SERVICES = [
   'postgres',
   'redis',
-  'electric',
   'clickhouse',
   'registry',
   'minio',
@@ -55,6 +54,27 @@ const REQUIRED = [
 const SAFE_VALUE = /^[A-Za-z0-9._-]+$/;
 /** 不读 psqlrc、只输出查询结果（无表头、不对齐）、遇错即停。 */
 const PSQL_SCRIPT_FLAGS = ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1'];
+/** 启动参数。--wait 等每个服务 running / healthy（s2-init 跑完退出）；--remove-orphans 清掉已从 compose 文件里去掉的服务。 */
+export const UP_ARGS = ['up', '-d', '--remove-orphans', '--wait', '--wait-timeout', '600', ...TRIGGER_SERVICES];
+export const DOWN_ARGS = ['down', '--remove-orphans'];
+/**
+ * 删除 Electric 留在本地库里的逻辑复制槽；没有这个槽时什么也不做。
+ *
+ * 4.9.10 起本地栈不再带 Electric。槽没有消费者时 Postgres 会一直保留 WAL，直到占满磁盘。
+ */
+export const DROP_ELECTRIC_SLOT_ARGS = [
+  'exec',
+  '-T',
+  'postgres',
+  'psql',
+  '-U',
+  'postgres',
+  '-d',
+  'main',
+  ...PSQL_SCRIPT_FLAGS,
+  '-c',
+  "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = 'electric_slot_default' AND NOT active"
+];
 
 function secret() {
   return randomBytes(16).toString('hex');
@@ -333,8 +353,9 @@ export async function up() {
   console.log(
     state === 'created' ? '已生成本地 Trigger.dev 凭据：infra/trigger/.env' : '沿用已有的本地 Trigger.dev 凭据。'
   );
-  // --wait：等每个服务 running / healthy（s2-init 跑完退出）；supervisor 依赖 webapp 健康，首次拉镜像与迁移较慢。
-  await compose(['up', '-d', '--wait', '--wait-timeout', '600', ...TRIGGER_SERVICES]);
+  // supervisor 依赖 webapp 健康，首次拉镜像与迁移较慢。
+  await compose(UP_ARGS);
+  await compose(DROP_ELECTRIC_SLOT_ARGS);
   await waitForHealth();
   const conflict = await registryConflict(env);
   if (conflict) console.warn(conflict);
@@ -343,7 +364,7 @@ export async function up() {
 
 const ACTIONS = {
   up,
-  down: () => compose(['down']),
+  down: () => compose(DOWN_ARGS),
   async status() {
     const env = await localEnvironment();
     await assertComposeHealthy(composeArgs([]), {

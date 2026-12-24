@@ -9,7 +9,7 @@ x-logging: &logging-config
 
 services:
   webapp:
-    image: ghcr.io/triggerdotdev/trigger.dev:v4.9.9@sha256:6fa4beab3e69649397124fc22d4e0a801093e514aaad2df16f72a5d843aa3cc1
+    image: ghcr.io/triggerdotdev/trigger.dev:v4.9.10@sha256:911fa6f06b8833fbc78a22bd7587aefe8dc34d01e77f4992b60bdc97fcb83223
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -50,7 +50,6 @@ services:
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8030}
       LOGIN_ORIGIN: ${LOGIN_ORIGIN:-http://localhost:8030}
       API_ORIGIN: ${API_ORIGIN:-http://localhost:8030}
-      ELECTRIC_ORIGIN: http://electric:3000
       # Realtime streams v2, backed by the bundled s2-lite service. This powers
       # AI-agent token streaming and run streams. Point the endpoint at a hosted
       # S2 (https://s2.dev) instead by overriding these and setting an access token.
@@ -133,8 +132,7 @@ services:
       # 角色固定为 postgres：DATABASE_URL 与健康检查都直接用它。
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD - run pnpm nx run aiao-model-design:trigger-up}
-      # webapp 与 electric 都连 main 库。上游让 webapp 的迁移去建它，electric 若先连上就会因库不存在退出并被重启；
-      # 这里在初始化时就建好。
+      # webapp 用 main 库。上游让 webapp 的迁移去建它；这里在初始化时就建好，下面的健康检查才能直接连它。
       POSTGRES_DB: main
     healthcheck:
       # 连 main 执行 SELECT 1：库不存在就失败（pg_isready 对「库不存在」也判通过，不能用）。
@@ -146,7 +144,7 @@ services:
       start_period: 10s
 
   redis:
-    image: redis:7.4.12@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+    image: redis:7.4.12@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
     ports:
@@ -162,28 +160,8 @@ services:
       retries: 5
       start_period: 10s
 
-  electric:
-    image: electricsql/electric:1.2.4@sha256:20da3d0b0e74926c5623392db67fd56698b9e374c4aeb6cb5cadeb8fea171c36
-    restart: ${RESTART_POLICY:-unless-stopped}
-    logging: *logging-config
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - webapp
-    environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/main?schema=public&sslmode=disable}
-      ELECTRIC_INSECURE: true
-      ELECTRIC_USAGE_REPORTING: false
-    healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:3000/v1/health']
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-
   clickhouse:
-    # 版本线跟随 trigger.dev 上游该版本的 compose（v4.9.9 为 26.2），随 trigger 组一起手工升级。
+    # 版本线跟随 trigger.dev 上游该版本的 compose（v4.9.10 为 26.2），随 trigger 组一起手工升级。
     image: clickhouse/clickhouse-server:26.2.19.43@sha256:c2f2605585899d5103a0447daadbc0005f362200d5f0fcca7f40db3ca0dd36dd
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
@@ -307,7 +285,7 @@ services:
   # Runs as root so it can write to the named volume; storage lives in SlateDB
   # under /data, and the basin is created on startup from the generated spec.
   s2:
-    # digest 与 trigger.dev 上游该版本的 compose 一致（v4.9.9 钉 0.33.0），0.x 的小版本也常带存储格式变更，随 trigger 组一起手工升级。
+    # digest 与 trigger.dev 上游该版本的 compose 一致（v4.9.10 钉 0.33.0），0.x 的小版本也常带存储格式变更，随 trigger 组一起手工升级。
     image: ghcr.io/s2-streamstore/s2:0.33.0@sha256:d6ded5ca7dd619fa7c946f06e39a98f9c95c6883c8bb884e5eaa129f232c920c
     restart: ${RESTART_POLICY:-unless-stopped}
     logging: *logging-config
