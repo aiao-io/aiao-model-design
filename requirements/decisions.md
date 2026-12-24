@@ -118,23 +118,29 @@ AI 面板的界面交互（2026-12-14，[MODEL-US-105](stories/agent/MODEL-US-10
 2026-12-24：「生成 SQL」要和「生成代码」描述同一个数据库。之前两边各写一套换算，SQL 里 `ON DELETE SET_NULL` 是语法错误，外键列按目标实体命名（`user_id`），生成的客户端却按关系命名（`authorId`）。
 
 - **表名与列名**：没填表名时用实体名（`BlogPost`）。没填列名时，属性列用属性名（`publishedAt`），外键列用「关系名 + Id」（`authorId`），`EntityBase` 的列是 `createdAt`、`updatedAt`、`createdBy`、`updatedBy`。自己填的表名和列名照用。依据是 `@aiao/rx` 的 `transitionMetadata`，[client-sql-schema-consistency.spec.ts](../apps/web/src/app/model-designer/__tests__/services/client-sql-schema-consistency.spec.ts) 拿它的结果核对。
-  - 之前默认的表名和列名都是 snake_case。已经用旧 SQL 建过库的，再次生成时表名和列名都会不同；要沿用旧名字，在设计里填上表名和列名。填了命名空间的实体，表会换到对应的 schema；外键列会变成不可空，已有空值的行要先处理；一对一的外键列会加唯一索引，已有重复引用的行也要先处理。
+  - 之前默认的表名和列名都是 snake_case。已经用旧 SQL 建过库的，再次生成时表名和列名都会不同；要沿用旧名字，在设计里填上表名和列名。填了命名空间的实体，表会换到对应的 schema；外键列会变成不可空，已有空值的行要先处理；一对一的外键列会加唯一索引，已有重复引用的行也要先处理。没选删除动作的外键从 `NO ACTION` 变成运行时的默认值，一对一是 `CASCADE`：删除被引用的行会连同引用它的行一起删。
   - 表名查重忽略大小写：PostgreSQL 里 `User` 与 `user` 是两张表，客户端本地的 SQLite 里是同一张。
 - **命名空间**：表建在实体命名空间（转成小写）对应的 schema 里，SQL 开头先 `CREATE SCHEMA IF NOT EXISTS`。没填或填 `public` 时不写 schema。
 - **外键列是否可空**：默认不可空，与运行时一致。级联动作（删除或更新）选了 `SET_NULL` 时可空，生成代码也同时标成可空：否则 PostgreSQL 里删除父行必然报错。设计里目前没有单独的「可空」选项。
 - **外键延迟检查**：外键都带 `DEFERRABLE INITIALLY DEFERRED`，提交事务时才检查。双向一对一的两边都不可空，要在同一个事务里插入。
-- **一对一**：外键列另建唯一索引，名字与 PGlite 适配器一致：`idx_<命名空间>_<表名>_<关系名>`，没填命名空间时是 `public`。
+- **唯一索引**：唯一属性与一对一的外键列各建一个唯一索引，名字与 PGlite 适配器一致：`idx_<命名空间>_<表名>_<属性名或关系名>`，没填命名空间时是 `public`。
+- **外键约束名**：与 PGlite 适配器一致，`<命名空间>.<表名>_<列名>_fk`。
+- **多对多**：每组关系另建一张中间表，规则与运行时的 `SchemaManager` 一致，[many-to-many-schema.spec.ts](../apps/web/src/app/model-designer/__tests__/integration/many-to-many-schema.spec.ts) 让真实的 AiaoRx 装载同一份设计来核对。
+  - 表名是两个实体名按字母序用 `_` 连接（`Post_Tag`），不看填写的表名；两端在不同命名空间时，schema 也这样连接（`blog_public`）。
+  - 有 `EntityBase` 的列和两个外键列「关系名 + Id」，都不可空，删除任意一端时关联行跟着删。关系上填的列名与级联动作在中间表上不起作用。
 - **树实体**：表里有 `EntityBase` 的列，外加 `parentId`，它引用自己，删除父节点时连同子节点一起删。`hasChildren` 是查询时算出来的，不建列。
 - **级联动作**：设计里存枚举的键（`SET_NULL`），SQL 与生成代码都换成枚举的值（`SET NULL`）。
+  - 没选删除动作时，SQL 写运行时的默认值：一对一 `CASCADE`；多对一 `RESTRICT`，外键可空时 `SET NULL`。关系面板的选项写明「默认（RESTRICT）」，表格里留空；之前两处都显示 `NO_ACTION`，与生成的代码不符，也没法真的选 `NO_ACTION`。
+- **建表会撞名的设计先拦下**：生成代码与生成 SQL 前都检查，指出是哪条关系。比较时忽略大小写，因为客户端本地的 SQLite 不区分。
+  - 外键列与另一条关系的外键列、属性列或基类的列同名。常见的是关系叫 `author`，又有属性叫 `authorId`。
+  - 同两个实体之间有两组多对多，或中间表与已有实体同名；多对多两端的关系同名。
+  - 多对多缺少互相指向的另一端。其他关系没有反向时，仍可以生成 SQL。
 - **默认值**：按属性类型读取。`string`、`enum`、`uuid`、`date` 照原样当文本，填 `42` 得到字符串 `42`，填 `"a"` 会连引号一起保留；其余类型按 JSON 解析。日期的 `now()` 与 `CURRENT_TIMESTAMP` 写成函数调用，取写入时刻。
 - **只写一处**：换算都在 [design-metadata.ts](../apps/web/src/app/model-designer/utils/design-metadata.ts)，生成代码与生成 SQL 共用。
 - **怎么验证**：`pnpm nx run aiao-model-design-web:test-sql` 把生成的 SQL 放到 PostgreSQL 上执行，再查建出来的表。仓库没有安装 PGlite，数据库借用本地 Trigger.dev 栈里的 Postgres，所以需要 Docker，不进 `verify`，CI 在 dev-stack job 里跑。
 - **还没对齐的**：
-  - 没填删除动作时，运行时多对一用 `RESTRICT`、一对一用 `CASCADE`；SQL 不写，等于 `NO ACTION`。
-  - 填了更新动作时，SQL 会写 `ON UPDATE`；PGlite 适配器建表不写，等于 `NO ACTION`。
-  - 多对多关系，运行时另建中间表，SQL 没有。
-  - 两条关系的外键列同名，或外键列与属性列同名时，运行时建库会报错；SQL 预览与生成代码都不提示。
-  - 名字不同、作用相同：外键约束运行时叫 `<命名空间>.<表名>_<列名>_fk`，SQL 叫 `fk_<表名>_<列名>`；唯一属性运行时建唯一索引，SQL 写列上的 `UNIQUE`。
+  - 选了更新动作时，SQL 会写 `ON UPDATE`；PGlite 适配器建表不写，等于 `NO ACTION`；SQLite 适配器总是写，没选时是 `RESTRICT`。平台自己的两个适配器就不一致，SQL 跟哪边要先定。运行时不改主键，平时没有影响。
+  - 两个属性填了同一个列名，或属性填的列名与基类的列相同时，运行时建库会报错；SQL 预览与生成代码都不提示。
 
 ## D-16：选中的实体按 ID 发送，模型文字按数据处理
 

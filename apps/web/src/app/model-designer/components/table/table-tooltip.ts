@@ -21,6 +21,7 @@ interface ValidationHints {
   relationNameHint: string;
   relationTargetEntityHint: string;
   relationMappedPropertyHint: string;
+  foreignKeyColumnDuplicated: string;
   missingInverseRelationHint: string;
 }
 
@@ -63,6 +64,7 @@ export function detectCellError(
     const fieldHints: Record<string, string> = {
       name: hints.relationNameHint,
       mappedEntityId: hints.relationTargetEntityHint,
+      columnName: hints.foreignKeyColumnDuplicated,
       mappedPropertyId: hints.relationMappedPropertyHint
     };
 

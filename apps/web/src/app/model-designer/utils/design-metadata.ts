@@ -24,9 +24,14 @@ export function toNamespace(namespace: string | null | undefined): Lowercase<str
   return (namespace?.trim().toLowerCase() || undefined) as Lowercase<string> | undefined;
 }
 
-/** 一对一外键列的唯一索引名，与运行时的 PGlite 适配器拼法一致；用的是关系名，不是列名。 */
-export function toUniqueIndexName(namespace: string | undefined, tableName: string, relationName: string): string {
-  return `idx_${namespace ?? 'public'}_${tableName}_${toMemberName(relationName)}`;
+/** 唯一属性与一对一外键列的唯一索引名，与运行时的 PGlite 适配器拼法一致；用的是属性名或关系名，不是列名。 */
+export function toUniqueIndexName(namespace: string | undefined, tableName: string, memberName: string): string {
+  return `idx_${namespace ?? 'public'}_${tableName}_${toMemberName(memberName)}`;
+}
+
+/** 外键约束名，与运行时的 PGlite 适配器拼法一致。 */
+export function toForeignKeyName(namespace: string | undefined, tableName: string, columnName: string): string {
+  return `${namespace ?? 'public'}.${tableName}_${columnName}_fk`;
 }
 
 /** 外键列在这一侧的关系：多对一与一对一。 */
@@ -47,6 +52,65 @@ export function isForeignKeyNullable(relation: {
     hasForeignKey(relation.relationKind) &&
     (relation.onDeleteAction === clearing || relation.onUpdateAction === clearing)
   );
+}
+
+/**
+ * 外键的删除动作：没填时与运行时的默认值一致。
+ *
+ * 一对一是强关联，连同引用它的行一起删；多对一有引用时拒绝删除，外键可空时改为清空。
+ * 规则来自 `@aiao/rx` 的 `get_default_cascade_options`，它没有导出，用例拿 `transitionMetadata` 的结果核对。
+ */
+export function resolveOnDeleteAction(relation: Parameters<typeof isForeignKeyNullable>[0]): CascadeAction {
+  if (relation.onDeleteAction) return relation.onDeleteAction as CascadeAction;
+  if (relation.relationKind === 'ONE_TO_ONE') return 'CASCADE';
+  return isForeignKeyNullable(relation) ? 'SET_NULL' : 'RESTRICT';
+}
+
+/** 配对用到的关系字段。 */
+interface PairedRelation {
+  id: string;
+  relationKind: string;
+  designEntityId: string;
+  mappedEntityId?: string | null;
+  mappedPropertyId?: string | null;
+}
+
+/**
+ * 多对多关系的另一端。运行时要求两端互相指向，缺一边就不建中间表并报错。
+ *
+ * @returns 另一端；没有互相指向时是 `undefined`
+ */
+export function manyToManyInverse<T extends PairedRelation>(relation: T, relations: readonly T[]): T | undefined {
+  return relations.find(
+    item =>
+      item.id === relation.mappedPropertyId &&
+      item.mappedPropertyId === relation.id &&
+      item.relationKind === 'MANY_TO_MANY' &&
+      item.designEntityId === relation.mappedEntityId &&
+      item.mappedEntityId === relation.designEntityId
+  );
+}
+
+/** 实体的名字与命名空间。 */
+interface NamedEntity {
+  name: string;
+  entityNamespace?: string | null;
+}
+
+/**
+ * 多对多中间表的命名空间与表名，与运行时的 `SchemaManager` 拼法一致。
+ *
+ * 两个实体名按字母序用 `_` 连接，不看填写的表名；命名空间不同时也这样连接（`blog_public`）。
+ */
+export function toJunctionTable(a: NamedEntity, b: NamedEntity): { namespace: string; name: string } {
+  const namespaces = [a, b].map(entity => toNamespace(entity.entityNamespace) ?? 'public');
+  return {
+    namespace: [...new Set(namespaces)].sort().join('_'),
+    name: [a, b]
+      .map(entity => toEntityName(entity.name))
+      .sort()
+      .join('_')
+  };
 }
 
 /** 级联动作：设计里存的是枚举的键（`SET_NULL`），生成器与 PostgreSQL 都认枚举的值（`SET NULL`）。 */

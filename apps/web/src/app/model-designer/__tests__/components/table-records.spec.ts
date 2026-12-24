@@ -147,7 +147,7 @@ describe('table record builders', () => {
       name: 'posts',
       mappedEntityId: 'User',
       mappedPropertyId: 'posts',
-      onDeleteAction: 'NO_ACTION',
+      onDeleteAction: '',
       onUpdateAction: 'NO_ACTION',
       _mappedEntityId: 'user',
       _mappedPropertyId: 'user-posts',

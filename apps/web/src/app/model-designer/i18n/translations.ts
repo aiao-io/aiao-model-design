@@ -77,6 +77,10 @@ export interface ModelDesignerTranslations {
     columnName: string;
     displayName: string;
     onDelete: string;
+    /** 没选删除动作时的选项 */
+    defaultAction: string;
+    /** 同上，后面注明实际会用的动作 */
+    defaultActionValue: string;
     onUpdate: string;
     addRelation: string;
     ariaDeleteRelation: string;
@@ -167,6 +171,12 @@ export interface ModelDesignerTranslations {
     relationMustSpecifyMappedPropertyId: string;
     relationNameDuplicated: string;
     missingInverseRelation: string;
+    /** 外键列与本实体的另一列重名 */
+    foreignKeyColumnDuplicated: string;
+    /** 多对多的中间表与另一组多对多或已有实体重名 */
+    junctionTableConflict: string;
+    /** 多对多两端的关系同名，中间表的两个外键列会同名 */
+    manyToManyEndsShareName: string;
     relationNameHint: string;
     relationTargetEntityHint: string;
     relationMappedPropertyHint: string;
@@ -382,6 +392,8 @@ export const DEFAULT_TRANSLATIONS: ModelDesignerTranslations = {
     columnName: 'Column Name',
     displayName: 'Display Name',
     onDelete: 'On Delete',
+    defaultAction: 'Default',
+    defaultActionValue: 'Default ({action})',
     onUpdate: 'On Update',
     addRelation: '+ Add Relation',
     ariaDeleteRelation: 'Delete relation',
@@ -471,6 +483,10 @@ export const DEFAULT_TRANSLATIONS: ModelDesignerTranslations = {
     relationMustSpecifyMappedPropertyId: 'Relation must specify mappedPropertyId',
     relationNameDuplicated: 'Relation name "{name}" is duplicated',
     missingInverseRelation: 'Missing inverse {kind} relation on "{target}"',
+    foreignKeyColumnDuplicated: 'Foreign key column has the same name as another column of this entity',
+    junctionTableConflict:
+      'Join table name is taken: two entities can share only one many-to-many pair, and no entity may use its name',
+    manyToManyEndsShareName: 'The two ends of a many-to-many relation must have different names',
     relationNameHint: 'Must start with lowercase letter, only letters, digits and underscores',
     relationTargetEntityHint: 'Target entity must be selected',
     relationMappedPropertyHint: 'Mapped property must be selected',

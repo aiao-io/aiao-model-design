@@ -83,7 +83,7 @@ describe('client and SQL schema consistency', () => {
       extendsBase: 'EntityBase'
     } as unknown as DesignEntity;
     const properties = [
-      { id: 'p1', name: 'publishedAt', propertyType: 'date', sortOrder: 'a0' },
+      { id: 'p1', name: 'publishedAt', propertyType: 'date', isUnique: true, sortOrder: 'a0' },
       { id: 'p2', name: 'body_text', propertyType: 'string', sortOrder: 'a1' },
       { id: 'p3', name: 'wordCount', columnName: 'word_count', propertyType: 'integer', sortOrder: 'a2' }
     ] as unknown as DesignProperty[];
@@ -116,26 +116,31 @@ describe('client and SQL schema consistency', () => {
       ...(runtime.foreignKeyColumnNames ?? [])
     ]);
     expect(comments?.foreignKeys.map(foreignKey => foreignKey.column)).toEqual(['postId', 'pinnedOnId', 'origin_id']);
-    // 运行时给一对一的外键列建唯一索引，名字由 PGlite 适配器按「idx_命名空间_表名_关系名」拼出
+    // 运行时给唯一属性和一对一的外键列建唯一索引，名字由 PGlite 适配器按「idx_命名空间_表名_属性名或关系名」拼出
+    const unique = [...runtime.propertyMap.values()].filter(property => property.unique && property.name !== 'id');
+    expect(unique.map(property => property.name)).toEqual(['publishedAt']);
     const oneToOne = (runtime.foreignKeyRelations ?? []).filter(relation => relation.kind === RelationKind.ONE_TO_ONE);
     expect(oneToOne).toHaveLength(1);
     expect(comments?.indexes).toEqual(
-      oneToOne.map(relation => ({
-        name: `idx_${runtime.namespace}_${runtime.tableName}_${relation.name}`,
-        columns: [relation.columnName],
+      [...unique, ...oneToOne].map(({ name, columnName }) => ({
+        name: `idx_${runtime.namespace}_${runtime.tableName}_${name}`,
+        columns: [columnName],
         unique: true
       }))
     );
   });
 
   it.each([
-    [null, null],
-    ['CASCADE', 'RESTRICT'],
-    ['SET_NULL', null],
-    [null, 'SET_NULL']
+    ['MANY_TO_ONE', null, null],
+    ['MANY_TO_ONE', 'CASCADE', 'RESTRICT'],
+    ['MANY_TO_ONE', 'SET_NULL', null],
+    ['MANY_TO_ONE', null, 'SET_NULL'],
+    ['ONE_TO_ONE', null, null],
+    ['ONE_TO_ONE', null, 'SET_NULL'],
+    ['ONE_TO_ONE', 'NO_ACTION', null]
   ])(
-    'agrees with the runtime on a foreign key with ON DELETE %s and ON UPDATE %s',
-    (onDeleteAction, onUpdateAction) => {
+    'agrees with the runtime on a %s foreign key with ON DELETE %s and ON UPDATE %s',
+    (relationKind, onDeleteAction, onUpdateAction) => {
       TestBed.configureTestingModule({ providers: [CodeGeneratorService] });
       const service = TestBed.inject(CodeGeneratorService);
       const comment = { id: 'comment', name: 'Comment', entityNamespace: 'Blog' } as unknown as DesignEntity;
@@ -144,7 +149,7 @@ describe('client and SQL schema consistency', () => {
         {
           id: 'r1',
           name: 'post',
-          relationKind: 'MANY_TO_ONE',
+          relationKind,
           designEntityId: 'comment',
           mappedEntityId: 'post',
           onDeleteAction,
@@ -164,10 +169,16 @@ describe('client and SQL schema consistency', () => {
         propertyEntityIds: {}
       }).tables;
 
-      const [relation] = runtime.foreignKeyRelations as { nullable?: boolean; mappedNamespace?: string }[];
+      const [relation] = runtime.foreignKeyRelations as {
+        nullable?: boolean;
+        mappedNamespace?: string;
+        onDelete?: string;
+      }[];
       expect(table.columns.find(column => column.name === 'postId')?.nullable).toBe(relation.nullable ?? false);
       expect(table.schema ?? 'public').toBe(runtime.namespace);
       expect(table.foreignKeys[0].refSchema ?? 'public').toBe(relation.mappedNamespace);
+      expect(table.foreignKeys[0].onDelete).toBe(relation.onDelete);
+      expect(table.foreignKeys[0].name).toBe('blog.Comment_postId_fk');
     }
   );
 

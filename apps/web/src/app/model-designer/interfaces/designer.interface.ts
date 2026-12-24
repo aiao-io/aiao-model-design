@@ -189,7 +189,7 @@ export interface ModelValidationResult {
 }
 
 /** 关系字段错误类型 */
-export type RelationFieldError = 'name' | 'mappedEntityId' | 'mappedPropertyId';
+export type RelationFieldError = 'name' | 'mappedEntityId' | 'columnName' | 'mappedPropertyId';
 
 /** 关系字段错误映射（关系ID -> 错误字段数组） */
 export type RelationFieldErrors = Map<string, Set<RelationFieldError>>;

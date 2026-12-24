@@ -46,6 +46,7 @@ export function createValidationSignals(
         )
           fields.add('mappedEntityId');
         else if (err === 'validation.relationMustSpecifyMappedPropertyId') fields.add('mappedPropertyId');
+        else if (err === 'validation.foreignKeyColumnDuplicated') fields.add('columnName');
       }
       if (fields.size > 0) fieldErrors.set(relId, fields);
     });

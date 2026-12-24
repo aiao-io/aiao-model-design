@@ -8,7 +8,6 @@ export interface SqlColumn {
   type: string;
   nullable: boolean;
   primaryKey?: boolean;
-  unique?: boolean;
   /** `DEFAULT` 后面的 SQL 表达式 */
   defaultValue?: string | null;
   /** 可选 CHECK 表达式（不含 CHECK 关键字），如 `"status" IN ('a','b')` */
@@ -83,6 +82,8 @@ export interface DesignSqlInputRelation {
   name: string;
   relationKind: string;
   mappedEntityId?: string | null;
+  /** 目标实体上逆关系的 id；多对多靠它找到另一端 */
+  mappedPropertyId?: string | null;
   columnName?: string | null;
   onDeleteAction?: string | null;
   onUpdateAction?: string | null;

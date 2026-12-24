@@ -23,7 +23,6 @@ function columnLine(table: string, col: SqlColumn, escaped: Set<string>): string
   const parts = [quoteIdent(col.name), col.type];
   if (col.primaryKey) parts.push('PRIMARY KEY');
   if (!col.nullable && !col.primaryKey) parts.push('NOT NULL');
-  if (col.unique && !col.primaryKey) parts.push('UNIQUE');
   if (col.defaultValue) parts.push(`DEFAULT ${col.defaultValue}`);
   if (col.check) parts.push(`CHECK (${col.check})`);
   return `  ${parts.join(' ')}`;
