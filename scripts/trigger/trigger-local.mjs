@@ -1,5 +1,5 @@
 // 本地开发用的 Trigger.dev 自托管实例。
-// 用法：node scripts/trigger/trigger-local.mjs <up|down|status|logs|logs-follow>
+// 用法：node scripts/trigger/trigger-local.mjs <up|down|status|logs|logs-follow|psql>
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -53,6 +53,8 @@ const REQUIRED = [
   'DOCKER_REGISTRY_PASSWORD'
 ];
 const SAFE_VALUE = /^[A-Za-z0-9._-]+$/;
+/** 不读 psqlrc、只输出查询结果（无表头、不对齐）、遇错即停。 */
+const PSQL_SCRIPT_FLAGS = ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1'];
 
 function secret() {
   return randomBytes(16).toString('hex');
@@ -355,7 +357,9 @@ const ACTIONS = {
   'logs-follow': () =>
     compose(['logs', '--tail', '80', '--follow']).catch(error => {
       if (!error.signal && ![130, 143].includes(error.code)) throw error;
-    })
+    }),
+  // 执行标准输入里的 SQL，任何一句出错就以非零退出。连维护库 postgres，不碰 Trigger.dev 自己的 main 库。
+  psql: () => compose(['exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', 'postgres', ...PSQL_SCRIPT_FLAGS])
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

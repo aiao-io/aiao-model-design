@@ -77,6 +77,20 @@ describe('CodeGeneratorService 生成的代码', () => {
     expect(files['index.js']).not.toContain('commentsId');
   });
 
+  it('默认值按属性类型写进代码：字符串 42 仍是字符串，整数 42 是数字', () => {
+    const properties = [
+      { id: 'p1', name: 'code', propertyType: 'string', defaultValue: '42', sortOrder: 'a0' },
+      { id: 'p2', name: 'count', propertyType: 'integer', defaultValue: '42', sortOrder: 'a1' }
+    ] as unknown as DesignProperty[];
+    const item = entity('item', 'Item');
+    const result = service.generate([service.toMetadataOptions(item, properties, [], [], [item], [])]);
+
+    expect(result.errors).toEqual([]);
+    const code = result.files.find(file => file.path === 'index.js')?.content;
+    expect(code).toContain('default: "42"');
+    expect(code).toContain('default: 42');
+  });
+
   it.each([
     ['ONE_TO_MANY', 'MANY_TO_ONE'],
     ['ONE_TO_ONE', 'ONE_TO_ONE'],

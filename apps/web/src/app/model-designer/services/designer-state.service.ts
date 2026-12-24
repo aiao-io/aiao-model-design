@@ -480,7 +480,7 @@ export class DesignerStateService {
 
   /**
    * SQL 生成专用 guard：只校验实体标识（名称、表名、唯一性），
-   * 不强制要求至少一个用户属性——即使无属性也有基础列（id/created_at/updated_at/created_by/updated_by）。
+   * 不强制要求至少一个用户属性——即使无属性也有基础列（id/createdAt/updatedAt/createdBy/updatedBy）。
    */
   #canGenerateSql(): boolean {
     const entities = this.entities();

@@ -1,0 +1,44 @@
+/**
+ * 设计数据到平台约定的换算。
+ *
+ * 生成代码与生成 SQL 共用这一份：两边各写一套，建出来的表就会和生成的客户端对不上。
+ */
+import { OnDeleteAction, OnUpdateAction } from '@aiao/rx';
+import type { CascadeAction, PropertyType } from '../constants';
+
+/** 值就是文本的属性类型：默认值照原样用，`42`、`true` 也是字符串。 */
+const TEXT_TYPES: ReadonlySet<string> = new Set<PropertyType>(['uuid', 'string', 'enum', 'date']);
+
+/** 实体在生成代码里的名字：首字母大写。没填表名时，运行时也用它当表名。 */
+export function toEntityName(name: string): Capitalize<string> {
+  return (name.charAt(0).toUpperCase() + name.slice(1)) as Capitalize<string>;
+}
+
+/** 属性与关系在生成代码里的名字：首字母小写。 */
+export function toMemberName(name: string): Uncapitalize<string> {
+  return (name.charAt(0).toLowerCase() + name.slice(1)) as Uncapitalize<string>;
+}
+
+/** 级联动作：设计里存的是枚举的键（`SET_NULL`），生成器与 PostgreSQL 都认枚举的值（`SET NULL`）。 */
+export function toOnDeleteAction(action: string | null | undefined): OnDeleteAction | undefined {
+  return action ? OnDeleteAction[action as CascadeAction] : undefined;
+}
+
+/** 同 {@link toOnDeleteAction}，用于 `ON UPDATE`。 */
+export function toOnUpdateAction(action: string | null | undefined): OnUpdateAction | undefined {
+  return action ? OnUpdateAction[action as CascadeAction] : undefined;
+}
+
+/**
+ * 按属性类型读取默认值：文本类型照原样返回，其余类型按 JSON 解析。
+ *
+ * @returns 解析不了的内容照原样返回，由使用方报出类型不符
+ */
+export function parseDefaultValue(propertyType: string, value: string): unknown {
+  if (TEXT_TYPES.has(propertyType)) return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}

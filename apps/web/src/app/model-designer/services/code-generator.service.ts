@@ -1,6 +1,4 @@
 import {
-  OnDeleteAction,
-  OnUpdateAction,
   RelationKind,
   type EntityIndexMetadataOptions,
   type EntityMetadataOptions,
@@ -14,9 +12,16 @@ import { TreeRepositoryGenerator } from '@aiao/rx-plugin-tree/generator';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { zipSync } from 'fflate';
-import type { CascadeAction, RelationKind as DesignRelationKind } from '../constants';
+import type { RelationKind as DesignRelationKind } from '../constants';
 import type { GeneratedFile, GenerateResult } from '../interfaces/designer.interface';
 import type { DesignEntity, DesignIndex, DesignProperty, DesignRelation } from '../models/index.js';
+import {
+  parseDefaultValue,
+  toEntityName,
+  toMemberName,
+  toOnDeleteAction,
+  toOnUpdateAction
+} from '../utils/design-metadata';
 import type { ClientDesignContract } from './client-package-adapter';
 import { compareSortOrder } from './entity-utils';
 
@@ -44,7 +49,7 @@ export class CodeGeneratorService {
     allRelations: DesignRelation[],
     childPropertiesMap?: Map<string, DesignProperty[]>
   ): EntityMetadataOptions {
-    const name = this.#toPascalCase(entity.name);
+    const name = toEntityName(entity.name);
     const namespace = entity.entityNamespace ? this.#toLowerCase(entity.entityNamespace) : undefined;
     return {
       name,
@@ -90,11 +95,11 @@ export class CodeGeneratorService {
   ): ClientDesignContract {
     return {
       entities: entities.map(entity => ({
-        name: this.#toPascalCase(entity.name),
+        name: toEntityName(entity.name),
         ...(entity.entityNamespace ? { namespace: this.#toLowerCase(entity.entityNamespace) } : {}),
         ...(entity.tableName ? { tableName: entity.tableName } : {}),
         properties: (propertiesMap.get(entity.id) ?? []).map(property => ({
-          name: this.#toCamelCase(property.name),
+          name: toMemberName(property.name),
           ...(property.columnName ? { columnName: property.columnName } : {}),
           type: property.propertyType,
           ...(property.isRequired ? { required: true } : {}),
@@ -102,7 +107,7 @@ export class CodeGeneratorService {
           ...(property.isUnique ? { unique: true } : {})
         })),
         relations: (relationsMap.get(entity.id) ?? []).map(relation => ({
-          name: this.#toCamelCase(relation.name),
+          name: toMemberName(relation.name),
           kind: relation.relationKind,
           mappedEntity: this.#mappedEntityName(relation, entities),
           ...(relation.mappedPropertyId ? { mappedProperty: relation.mappedPropertyId } : {})
@@ -171,7 +176,7 @@ export class CodeGeneratorService {
     childPropertiesMap?: Map<string, DesignProperty[]>
   ): EntityPropertyMetadataOptions {
     const base = {
-      name: this.#toCamelCase(p.name),
+      name: toMemberName(p.name),
       type: p.propertyType as PropertyType,
       unique: p.isUnique || undefined,
       nullable: p.isNullable || undefined,
@@ -179,7 +184,9 @@ export class CodeGeneratorService {
       readonly: p.isReadonly || undefined,
       sortable: p.isSortable || undefined,
       default:
-        p.defaultValue ? (this.#tryParseJson(p.defaultValue) as EntityPropertyMetadataOptions['default']) : undefined,
+        p.defaultValue ?
+          (parseDefaultValue(p.propertyType, p.defaultValue) as EntityPropertyMetadataOptions['default'])
+        : undefined,
       columnName: p.columnName ?? undefined,
       displayName: p.displayName ?? undefined
     };
@@ -190,14 +197,14 @@ export class CodeGeneratorService {
       const properties: KeyValuePropertyMetadata[] = children
         .sort((a, b) => (a.sortOrder > b.sortOrder ? 1 : -1))
         .map(child => ({
-          name: this.#toCamelCase(child.name),
+          name: toMemberName(child.name),
           type: child.propertyType as PropertyType,
           displayName: child.displayName ?? child.name,
           nullable: child.isNullable || undefined,
           required: child.isRequired || undefined,
           default:
             child.defaultValue ?
-              (this.#tryParseJson(child.defaultValue) as KeyValuePropertyMetadata['default'])
+              (parseDefaultValue(child.propertyType, child.defaultValue) as KeyValuePropertyMetadata['default'])
             : undefined
         })) as KeyValuePropertyMetadata[];
       return { ...base, properties } as EntityPropertyMetadataOptions;
@@ -225,49 +232,33 @@ export class CodeGeneratorService {
     const targetEntity = allEntities.find(e => e.id === r.mappedEntityId);
     const inverse = allRelations.find(item => item.id === r.mappedPropertyId);
     const base = {
-      name: this.#toCamelCase(r.name),
+      name: toMemberName(r.name),
       kind: RelationKind[r.relationKind as DesignRelationKind],
-      mappedEntity: targetEntity ? this.#toPascalCase(targetEntity.name) : ('' as Capitalize<string>),
-      mappedProperty: inverse ? this.#toCamelCase(inverse.name) : undefined,
+      mappedEntity: targetEntity ? toEntityName(targetEntity.name) : ('' as Capitalize<string>),
+      mappedProperty: inverse ? toMemberName(inverse.name) : undefined,
       mappedNamespace: this.#toLowerCase(targetEntity?.entityNamespace || NAMESPACE_PUBLIC),
       columnName: r.columnName ?? undefined,
-      onDelete: r.onDeleteAction ? OnDeleteAction[r.onDeleteAction as CascadeAction] : undefined,
-      onUpdate: r.onUpdateAction ? OnUpdateAction[r.onUpdateAction as CascadeAction] : undefined
+      onDelete: toOnDeleteAction(r.onDeleteAction),
+      onUpdate: toOnUpdateAction(r.onUpdateAction)
     };
     return base as EntityRelationMetadataOptions;
   }
 
   #mappedEntityName(relation: DesignRelation, entities: DesignEntity[]): string {
     const target = entities.find(entity => entity.id === relation.mappedEntityId);
-    return target ? this.#toPascalCase(target.name) : '';
+    return target ? toEntityName(target.name) : '';
   }
 
   #indexToMetadata(i: DesignIndex, properties: DesignProperty[]): EntityIndexMetadataOptions {
     const propNames = i.propertyIds.map(id => properties.find(p => p.id === id)?.name ?? id);
     return {
-      name: this.#toCamelCase(propNames.join('_')),
+      name: toMemberName(propNames.join('_')),
       properties: propNames,
       unique: i.isUnique || undefined
     };
   }
 
-  #toPascalCase(str: string): Capitalize<string> {
-    return (str.charAt(0).toUpperCase() + str.slice(1)) as Capitalize<string>;
-  }
-
   #toLowerCase(str: string): Lowercase<string> {
     return str.toLowerCase() as Lowercase<string>;
-  }
-
-  #toCamelCase(str: string): Uncapitalize<string> {
-    return (str.charAt(0).toLowerCase() + str.slice(1)) as Uncapitalize<string>;
-  }
-
-  #tryParseJson(value: string): unknown {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return value;
-    }
   }
 }

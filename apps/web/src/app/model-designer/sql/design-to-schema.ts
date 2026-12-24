@@ -1,12 +1,15 @@
 /**
  * Design 快照 → SqlSchema
  */
+import { toEntityName, toMemberName, toOnDeleteAction, toOnUpdateAction } from '../utils/design-metadata';
+import { defaultValueToSql } from './default-value';
 import { mapPropertyTypeToPg } from './property-type-map';
 import { quoteIdent } from './quote';
 import type {
   DesignSqlInput,
   DesignSqlInputEntity,
   DesignSqlInputProperty,
+  DesignSqlInputRelation,
   SqlColumn,
   SqlForeignKey,
   SqlIndex,
@@ -14,37 +17,62 @@ import type {
   SqlTable
 } from './types';
 
+/** 两种基类都有的 `EntityBase` 属性；它们没有指定列名，列名就是属性名。 */
 const ENTITY_BASE_COLUMNS: SqlColumn[] = [
   { name: 'id', type: 'uuid', nullable: false, primaryKey: true, unique: true },
-  { name: 'created_at', type: 'timestamptz', nullable: false },
-  { name: 'updated_at', type: 'timestamptz', nullable: false },
-  { name: 'created_by', type: 'text', nullable: true },
-  { name: 'updated_by', type: 'text', nullable: true }
+  { name: 'createdAt', type: 'timestamptz', nullable: false },
+  { name: 'updatedAt', type: 'timestamptz', nullable: false },
+  { name: 'createdBy', type: 'text', nullable: true },
+  { name: 'updatedBy', type: 'text', nullable: true }
 ];
 
 /**
- * 解析物理表名：优先 tableName，否则 snake_case(name)
+ * 解析物理表名：优先 tableName，否则与运行时一样用实体名
  */
 export function resolveTableName(entity: DesignSqlInputEntity): string {
   const raw = entity.tableName?.trim();
   if (raw) return raw;
-  return toSnakeCase(entity.name);
+  return toEntityName(entity.name);
 }
 
 /**
- * 解析物理列名
+ * 解析物理列名：优先 columnName，否则与运行时一样用属性名
  */
 export function resolveColumnName(property: DesignSqlInputProperty): string {
   const raw = property.columnName?.trim();
   if (raw) return raw;
-  return toSnakeCase(property.name);
+  return toMemberName(property.name);
 }
 
-function toSnakeCase(name: string): string {
-  return name
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/[\s-]+/g, '_')
-    .toLowerCase();
+/**
+ * 解析外键列名：优先 columnName，否则与运行时一样用「关系名 + Id」
+ */
+function resolveForeignKeyColumn(relation: DesignSqlInputRelation): string {
+  return relation.columnName?.trim() || `${toMemberName(relation.name)}Id`;
+}
+
+/**
+ * 实体自己的关系，加上树实体从基类继承的 `parent`（`parentId` 列，删除父节点时连同子节点一起删）
+ *
+ * 自己也定义了 `parent` 时用自己的，与运行时一致。
+ */
+function relationsOf(
+  entity: DesignSqlInputEntity,
+  relations: readonly DesignSqlInputRelation[]
+): readonly DesignSqlInputRelation[] {
+  const own = relations.filter(relation => relation.designEntityId === entity.id);
+  if (entity.extendsBase !== 'TreeEntityBase' || own.some(relation => toMemberName(relation.name) === 'parent')) {
+    return own;
+  }
+  const parent: DesignSqlInputRelation = {
+    id: `${entity.id}:parent`,
+    name: 'parent',
+    relationKind: 'MANY_TO_ONE',
+    designEntityId: entity.id,
+    mappedEntityId: entity.id,
+    onDeleteAction: 'CASCADE'
+  };
+  return [parent, ...own];
 }
 
 function compareSort(a: { sortOrder?: string }, b: { sortOrder?: string }): number {
@@ -69,8 +97,7 @@ export function designToSqlSchema(input: DesignSqlInput): SqlSchema {
   }
 
   const tables: SqlTable[] = input.entities.map(entity => {
-    const includeBase = !entity.extendsBase || entity.extendsBase === 'EntityBase';
-    const columns: SqlColumn[] = includeBase ? [...ENTITY_BASE_COLUMNS] : [];
+    const columns: SqlColumn[] = [...ENTITY_BASE_COLUMNS];
     const props = [...(propsByEntity.get(entity.id) ?? [])].sort(compareSort);
 
     for (const prop of props) {
@@ -86,18 +113,17 @@ export function designToSqlSchema(input: DesignSqlInput): SqlSchema {
         type: mapping.type,
         nullable,
         unique: prop.isUnique === true,
-        defaultValue: prop.defaultValue ?? null,
+        defaultValue: defaultValueToSql(prop.propertyType, mapping.type, prop.defaultValue),
         check: mapping.check ?? null
       });
     }
 
     const foreignKeys: SqlForeignKey[] = [];
-    for (const rel of input.relations) {
-      if (rel.designEntityId !== entity.id) continue;
+    for (const rel of relationsOf(entity, input.relations)) {
       if (!isFkSide(rel.relationKind)) continue;
       const target = input.entities.find(e => e.id === rel.mappedEntityId);
       if (!target) continue;
-      const fkCol = rel.columnName?.trim() || toSnakeCase(`${target.name}Id`);
+      const fkCol = resolveForeignKeyColumn(rel);
       // ensure FK column exists
       if (!columns.some(c => c.name === fkCol)) {
         columns.push({ name: fkCol, type: 'uuid', nullable: true });
@@ -107,8 +133,8 @@ export function designToSqlSchema(input: DesignSqlInput): SqlSchema {
         column: fkCol,
         refTable: resolveTableName(target),
         refColumn: 'id',
-        onDelete: rel.onDeleteAction ?? null,
-        onUpdate: rel.onUpdateAction ?? null
+        onDelete: toOnDeleteAction(rel.onDeleteAction),
+        onUpdate: toOnUpdateAction(rel.onUpdateAction)
       });
     }
 

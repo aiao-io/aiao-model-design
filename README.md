@@ -192,6 +192,8 @@ pnpm nx run aiao-model-design:verify
 
 api、agent 与 model-ops 的测试门槛为语句、分支、函数、行均至少 80%；智能体测试用 `mockChatAgent` 驱动真实的轮次循环，不需要网络或实例。`test-worker` 在 wrangler 本地运行时里验证路由与不需要登录的会话签发。Web 当前覆盖率为语句 80.03%、分支 64.33%、函数 77.90%、行 82.93%，分支与函数仍有覆盖率债务。改了实体后用 `pnpm nx run aiao-model-design-web:generate-models` 重新生成模型。
 
+改了 SQL 预览（`apps/web/src/app/model-designer/sql/`）后用 `pnpm nx run aiao-model-design-web:test-sql` 把生成的 SQL 放到 PostgreSQL 上执行。它借用本地 Trigger.dev 栈里的 Postgres，需要 Docker，不在 `verify` 里，CI 的 dev-stack job 会跑。
+
 ## 代码来源
 
 - `packages/rxdb-model-designer/src` → `apps/web/src/app/model-designer`：画布、实体编辑、代码与 SQL 预览、AI 会话面板。

@@ -5,6 +5,8 @@ import { defineConfig } from 'vite';
 import { configDefaults } from 'vitest/config';
 
 const INTEGRATION_TESTS = ['src/**/__tests__/integration/**/*.spec.ts'];
+/** 要连 PostgreSQL，由 `test-sql` 目标单独跑（vitest.postgres.config.mts）。 */
+const POSTGRES_TESTS = ['src/**/__tests__/postgres/**/*.spec.ts'];
 
 export default defineConfig(({ mode }) => ({
   resolve: {
@@ -57,7 +59,7 @@ export default defineConfig(({ mode }) => ({
           name: 'rx-model-designer',
           environment: 'happy-dom',
           include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
-          exclude: [...configDefaults.exclude, ...INTEGRATION_TESTS],
+          exclude: [...configDefaults.exclude, ...INTEGRATION_TESTS, ...POSTGRES_TESTS],
           setupFiles: ['src/app/model-designer/__tests__/test-setup.ts']
         }
       },

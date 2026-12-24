@@ -111,3 +111,21 @@ AI 面板的界面交互（2026-12-14，[MODEL-US-105](stories/agent/MODEL-US-10
   - **同时收紧的校验**：映射属性指向已删除的关系、或不是逆关系的关系时，模型校验报「关系必须指定映射属性」，不再带着它去生成代码。
   - **怎么防止再坏**：[code-generation.spec.ts](../apps/web-e2e/src/code-generation.spec.ts) 在正式构建的 Chromium 里建模型、生成、下载 ZIP 并解包；[code-generator.generated-code.spec.ts](../apps/web/src/app/model-designer/__tests__/services/code-generator.generated-code.spec.ts) 用真实的生成器核对换算。
   - **仍然没有的**：下载客户端包（tgz）和发布 npm 包。Worker 没有对应接口，应用也没有注入 `CLIENT_PACKAGE_ADAPTER`，预览里不显示这两个按钮。
+  - **做 tgz 时要先修的**：`CodeGeneratorService.toClientDesignContract` 把 `mappedPropertyId`（对端逆关系的 ID）原样写进 `mappedProperty`，与上面修好的是同一类问题。它只供客户端包使用，目前没有入口会走到，所以只登记。
+
+## D-15：SQL 预览以运行时的规则为准
+
+2026-12-24：「生成 SQL」要和「生成代码」描述同一个数据库。之前两边各写一套换算，SQL 里 `ON DELETE SET_NULL` 是语法错误，外键列按目标实体命名（`user_id`），生成的客户端却按关系命名（`authorId`）。
+
+- **表名与列名**：没填表名时用实体名（`BlogPost`）。没填列名时，属性列用属性名（`publishedAt`），外键列用「关系名 + Id」（`authorId`），`EntityBase` 的列是 `createdAt`、`updatedAt`、`createdBy`、`updatedBy`。自己填的表名和列名照用。依据是 `@aiao/rx` 的 `transitionMetadata`，[client-sql-schema-consistency.spec.ts](../apps/web/src/app/model-designer/__tests__/services/client-sql-schema-consistency.spec.ts) 拿它的结果核对。
+  - 之前默认的表名和列名都是 snake_case。已经用旧 SQL 建过库的，再次生成时表名和列名都会不同；要沿用旧名字，在设计里填上表名和列名。
+  - 表名查重忽略大小写：PostgreSQL 里 `User` 与 `user` 是两张表，客户端本地的 SQLite 里是同一张。
+- **树实体**：表里有 `EntityBase` 的列，外加 `parentId`，它引用自己，删除父节点时连同子节点一起删。`hasChildren` 是查询时算出来的，不建列。
+- **级联动作**：设计里存枚举的键（`SET_NULL`），SQL 与生成代码都换成枚举的值（`SET NULL`）。
+- **默认值**：按属性类型读取。`string`、`enum`、`uuid`、`date` 照原样当文本，填 `42` 得到字符串 `42`，填 `"a"` 会连引号一起保留；其余类型按 JSON 解析。日期的 `now()` 与 `CURRENT_TIMESTAMP` 写成函数调用，取写入时刻。
+- **只写一处**：换算都在 [design-metadata.ts](../apps/web/src/app/model-designer/utils/design-metadata.ts)，生成代码与生成 SQL 共用。
+- **怎么验证**：`pnpm nx run aiao-model-design-web:test-sql` 把生成的 SQL 放到 PostgreSQL 上执行，再查建出来的表。仓库没有安装 PGlite，数据库借用本地 Trigger.dev 栈里的 Postgres，所以需要 Docker，不进 `verify`，CI 在 dev-stack job 里跑。
+- **还没对齐的**：
+  - 运行时把表建在实体命名空间对应的 schema 里，SQL 不写 schema。
+  - 一对一关系的外键列，运行时另建唯一索引，SQL 没有。
+  - 外键列在运行时默认不可空，SQL 一律可空。

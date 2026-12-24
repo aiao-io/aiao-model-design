@@ -81,7 +81,7 @@ describe('designToSqlSchema + generateCreateSql', () => {
     expect(schema.tables).toHaveLength(3);
     const users = schema.tables.find(t => t.name === 'users');
     expect(users?.columns.map(c => c.name)).toEqual(
-      expect.arrayContaining(['id', 'created_at', 'updated_at', 'created_by', 'updated_by', 'email'])
+      expect.arrayContaining(['id', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'email'])
     );
     expect(users?.columns.find(c => c.name === 'id')?.primaryKey).toBe(true);
     expect(users?.columns.find(c => c.name === 'email')?.unique).toBe(true);
@@ -103,16 +103,97 @@ describe('designToSqlSchema + generateCreateSql', () => {
     expect(result.sql).toContain('"user" text NOT NULL');
   });
 
-  it('snake_cases table/column when overrides absent', () => {
+  it('uses the entity and property names as they are when overrides are absent', () => {
     const schema = designToSqlSchema({
       entities: [{ id: 'e1', name: 'BlogPost' }],
       properties: [{ id: 'p1', name: 'publishedAt', propertyType: 'date', isRequired: true }],
       relations: [],
-      indexes: [],
+      indexes: [{ id: 'i1', propertyIds: ['p1'], designEntityId: 'e1' }],
       propertyEntityIds: { p1: 'e1' }
     });
-    expect(schema.tables[0].name).toBe('blog_post');
-    expect(schema.tables[0].columns.some(c => c.name === 'published_at')).toBe(true);
+    expect(schema.tables[0].name).toBe('BlogPost');
+    expect(schema.tables[0].columns.some(c => c.name === 'publishedAt')).toBe(true);
+    expect(schema.tables[0].indexes[0].columns).toEqual(['publishedAt']);
+  });
+
+  it.each([
+    ['NO_ACTION', 'NO ACTION'],
+    ['CASCADE', 'CASCADE'],
+    ['SET_NULL', 'SET NULL'],
+    ['RESTRICT', 'RESTRICT']
+  ])('writes the %s action as PostgreSQL %s', (action, keyword) => {
+    const input = threeEntityDesign();
+    input.relations[0].onDeleteAction = action;
+    input.relations[0].onUpdateAction = action;
+
+    expect(generateCreateSql(designToSqlSchema(input)).sql).toContain(
+      `REFERENCES users (id) ON DELETE ${keyword} ON UPDATE ${keyword};`
+    );
+  });
+
+  it('names the foreign key column after the relation, not the target entity', () => {
+    const input = threeEntityDesign();
+    const [author] = input.relations;
+    input.relations = [
+      { ...author, columnName: null },
+      { ...author, id: 'r2', name: 'reviewer', columnName: null }
+    ];
+
+    const posts = designToSqlSchema(input).tables.find(table => table.name === 'posts');
+
+    expect(posts?.foreignKeys.map(fk => fk.column)).toEqual(['authorId', 'reviewerId']);
+    expect(new Set(posts?.foreignKeys.map(fk => fk.name)).size).toBe(2);
+  });
+
+  it('lets a tree entity replace the inherited parent relation, as the runtime does', () => {
+    const [table] = designToSqlSchema({
+      entities: [{ id: 'e1', name: 'Category', extendsBase: 'TreeEntityBase' }],
+      properties: [],
+      relations: [
+        {
+          id: 'r1',
+          name: 'parent',
+          relationKind: 'MANY_TO_ONE',
+          designEntityId: 'e1',
+          mappedEntityId: 'e1',
+          onDeleteAction: 'SET_NULL'
+        }
+      ],
+      indexes: [],
+      propertyEntityIds: {}
+    }).tables;
+
+    expect(table.foreignKeys.map(({ column, onDelete }) => [column, onDelete])).toEqual([['parentId', 'SET NULL']]);
+  });
+
+  it.each([
+    ['string', '42', "'42'"],
+    ['string', 'true', "'true'"],
+    ['string', "it's", "'it''s'"],
+    ['enum', '1', "'1'"],
+    ['number', '42', '42'],
+    ['integer', '-7', '-7'],
+    ['boolean', 'false', 'false'],
+    ['date', 'now()', 'now()'],
+    ['date', '2026-01-01', "'2026-01-01'"],
+    ['json', '42', "'42'"],
+    ['keyValue', '{"a": 1}', `'{"a":1}'`],
+    ['stringArray', '["a"]', "ARRAY['a']::text[]"],
+    ['numberArray', '[1,2]', 'ARRAY[1, 2]::double precision[]'],
+    // 类型对不上的值照原样加引号，由 PostgreSQL 报出来，不替用户改
+    ['number', 'abc', "'abc'"]
+  ])('writes a %s default %s as %s', (propertyType, defaultValue, literal) => {
+    const { sql } = generateCreateSql(
+      designToSqlSchema({
+        entities: [{ id: 'e1', name: 'Item' }],
+        properties: [{ id: 'p1', name: 'value', propertyType, defaultValue, isRequired: true }],
+        relations: [],
+        indexes: [],
+        propertyEntityIds: { p1: 'e1' }
+      })
+    );
+
+    expect(sql).toContain(` NOT NULL DEFAULT ${literal}\n);`);
   });
 
   it('creates all tables before adding foreign keys', () => {
