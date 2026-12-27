@@ -16,7 +16,8 @@ export default defineConfig({
       reporter: ['text-summary', 'json-summary', 'lcovonly'],
       reportsDirectory: '../../coverage/apps/api',
       include: ['src/**/*.ts'],
-      exclude: ['src/index.ts', 'src/**/*.spec.ts'],
+      // quota-store.ts 只在 workerd 里能加载，由 test-worker 覆盖
+      exclude: ['src/index.ts', 'src/quota-store.ts', 'src/quota-testing.ts', 'src/**/*.spec.ts'],
       thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 }
     }
   }

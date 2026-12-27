@@ -1,3 +1,4 @@
+import type { LimitReason } from '@aiao-model-design/model-ops';
 import { InjectionToken, Signal, signal } from '@angular/core';
 
 export interface ModelDesignerTranslations {
@@ -282,6 +283,10 @@ export interface ModelDesignerTranslations {
     /** 失败与结果 */
     turnFailed: string;
     agentError: string;
+    /** 超限说明，按原因区分；`{time}` 为能再用的时间 */
+    limits: Record<LimitReason, string>;
+    /** 格式化 `{time}` 用的语言 */
+    dateLocale: string;
     /** AI 分支没合并或丢弃时拦下切换、新建模型的原因 */
     pendingBranchBlocksSwitch: string;
     dismiss: string;
@@ -582,6 +587,19 @@ export const DEFAULT_TRANSLATIONS: ModelDesignerTranslations = {
     answered: 'Answered',
     turnFailed: 'This turn did not finish: ',
     agentError: 'AI operation did not complete: ',
+    limits: {
+      'new-sessions': 'Too many new chats from your network. Send again after {time}. Your model and chats are kept.',
+      'token-refresh': 'Too many requests from your network. Try again after {time}. Your model and chats are kept.',
+      'session-turns': 'This chat has no turns left. Start a new chat to continue. Your model and chats are kept.',
+      'session-tokens': 'This chat used up its AI budget. Start a new chat to continue. Your model and chats are kept.',
+      'daily-sessions':
+        'Today’s limit of new AI chats on this site is reached and resets at {time}. Your model and chats are kept.',
+      'daily-turns':
+        'Today’s limit of AI replies on this site is reached and resets at {time}. Your model and chats are kept.',
+      'daily-tokens': 'Today’s AI budget of this site is used up and resets at {time}. Your model and chats are kept.',
+      'unknown-session': 'This chat has to be restarted. Start a new chat to continue. Your model and chats are kept.'
+    },
+    dateLocale: 'en-US',
     pendingBranchBlocksSwitch:
       'This model has AI changes that are not merged or discarded yet. Merge or discard them in the AI panel before switching to or creating another model.',
     dismiss: 'Dismiss',

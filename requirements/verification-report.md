@@ -26,6 +26,20 @@
 | MODEL-US-003 #3、#4、#5    | 依赖图 / lint / affected             | `nx graph`：只有 web→model-ops、agent→model-ops 两条产品内依赖；在 model-ops 导入 `@angular/core` 被 `layer:domain` 约束拦下；改 model-ops 时 affected 列出 model-ops、web、agent，改 api 时只列 api                                            | 通过                                                                                                        |
 | MODEL-US-003 #6、#7        | 安全门禁 / 聚合门禁                  | [check-web-secrets.spec.mjs](../scripts/check-web-secrets.spec.mjs)；`aiao-model-design:security-check`（含本机 `.dev.vars` 取值比对）；`aiao-model-design:verify`                                                                              | 通过                                                                                                        |
 
+## AI 用量限额
+
+[MODEL-US-006](stories/platform/MODEL-US-006-usage-limits.md)，2026-12-27，Node 26.13.1。没有部署，没有连真实 Trigger.dev 实例或模型。
+
+| AC     | 验证层级                  | 入口                                                                                          | 结论 |
+| ------ | ------------------------- | --------------------------------------------------------------------------------------------- | ---- |
+| #1～4  | 纯逻辑 / 模拟 fetch       | `aiao-model-design-api:test`、`aiao-model-design-agent:test`（`mockChatAgent`）               | 通过 |
+| #5     | 组件单测 / Chromium       | `aiao-model-design-web:test`、`aiao-model-design-web-e2e:e2e`（脚本化智能体）                 | 通过 |
+| #5、#7 | 本地 workerd + 真实浏览器 | `aiao-model-design-api:test-worker`：Durable Object 并发记账、429、面板经真实会话传输显示原因 | 通过 |
+| #6     | 模拟 fetch / Node         | api、agent 测试与 `dev-test`                                                                  | 通过 |
+| #8、#9 | 真实环境                  | 部署后执行                                                                                    | 未做 |
+
+本机的 Playwright 1.66.1 缺对应版本的 Chromium（下载没有完成），e2e 与 `test-worker` 用的是相邻版本 1259 的 headless shell。
+
 ## 真实环境验收（2026-11-12 历史记录）
 
 2026-11-12 在本机执行。实例是按官方 Docker 文档搭的自建 Trigger.dev v4.8.3（webapp 与 worker 同机，端口只绑 127.0.0.1），智能体经 `aiao-model-design-agent:deploy` 部署（产品根目录拆分后从新位置重新部署为 `20261112.2`，下表场景在新结构下全部重跑），生产环境变量配 `AGENT_MODEL=deepseek:deepseek-flash` 与 `.dev.vars` 里的 DeepSeek 中转（新版走 `/chat/completions`，可用）。浏览器是 Chromium，打开验收用的 Worker：真实 Worker 代码、真实实例与模型，只有 Supabase 由模拟服务应答一个验收账号（经出站代理，与当时的 `test-worker` 同一做法）。登录一步已随 D-12 移除，只作历史记录；会话流、智能体与 AI 分支的结论不依赖它。

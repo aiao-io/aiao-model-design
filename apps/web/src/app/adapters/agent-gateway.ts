@@ -1,6 +1,7 @@
+import { encodeLimit, limitNotice } from '@aiao-model-design/model-ops';
 import type { AgentConfig, AgentGateway } from '../model-designer/interfaces/designer.interface';
 
-/** 网关请求失败，保留 HTTP 状态码与 Worker 返回的说明。 */
+/** 网关请求失败，保留 HTTP 状态码与 Worker 返回的说明；超限时说明是编码后的原因。 */
 export class AgentGatewayError extends Error {
   constructor(
     readonly status: number,
@@ -12,6 +13,8 @@ export class AgentGatewayError extends Error {
 
 async function failure(response: Response): Promise<AgentGatewayError> {
   const body: unknown = await response.json().catch(() => null);
+  const limit = response.status === 429 ? limitNotice(body) : null;
+  if (limit) return new AgentGatewayError(response.status, encodeLimit(limit));
   const message =
     typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string' ?
       body.message

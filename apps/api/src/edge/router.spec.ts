@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { memoryQuota } from '../quota-testing';
 import { routeRequest, type EdgeEnvironment } from './router';
 
 const upstream = vi.fn<typeof fetch>();
@@ -6,6 +7,8 @@ const assets = vi.fn<(request: Request) => Promise<Response>>();
 const env: EdgeEnvironment = {
   TRIGGER_SECRET_KEY: 'tr_secret',
   TRIGGER_API_URL: 'https://trigger.example.com',
+  QUOTA_SECRET: 'quota-secret-0123456789',
+  QUOTA: memoryQuota(),
   ASSETS: { fetch: assets }
 };
 const chatId = 'md-0b5f2c8a-1d2e-4f3a-9b8c-7d6e5f4a3b2c';
@@ -13,7 +16,7 @@ const request = (path: string, init?: RequestInit) => new Request(`https://desig
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
   request(path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.7', ...headers },
     body: JSON.stringify(body)
   });
 const run = (req: Request, config = env) => routeRequest(req, config);
@@ -21,6 +24,7 @@ const triggerCalls = () =>
   upstream.mock.calls.filter(([url]) => String(url) === 'https://trigger.example.com/api/v1/sessions');
 
 beforeEach(() => {
+  env.QUOTA = memoryQuota();
   vi.resetAllMocks();
   vi.stubGlobal('fetch', upstream);
   assets.mockImplementation(async () => new Response('frontend'));
@@ -145,5 +149,57 @@ describe('跨站写入与故障处理', () => {
     expect(response.status).toBe(502);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.text()).not.toContain('private-runtime-details');
+  });
+});
+
+describe('智能体用的额度接口', () => {
+  const bearer = { authorization: 'Bearer quota-secret-0123456789' };
+  const open = (config: EdgeEnvironment) => run(post('/api/agent/session', { chatId }), config);
+
+  it.each([
+    ['没有凭据', {}],
+    ['密钥不对', { authorization: 'Bearer quota-secret-0000000000' }]
+  ])('%s时返回 401，浏览器用不了', async (_name, headers: Record<string, string>) => {
+    await open(env);
+    expect((await run(post('/api/quota/turn', { chatId }, headers))).status).toBe(401);
+    expect((await run(post('/api/quota/usage', { chatId, tokens: 1 }, headers))).status).toBe(401);
+  });
+
+  it('只接受 POST', async () => {
+    expect((await run(request('/api/quota/turn'))).status).toBe(405);
+  });
+
+  it.each([
+    ['/api/quota/turn', {}],
+    ['/api/quota/usage', { chatId }],
+    ['/api/quota/usage', { chatId, tokens: -1 }],
+    ['/api/quota/usage', { chatId, tokens: 1.5 }],
+    ['/api/quota/usage', { chatId: 'x', tokens: 1 }]
+  ])('%s 收到 %j 返回 400', async (path, body) => {
+    expect((await run(post(path, body, bearer))).status).toBe(400);
+  });
+
+  it('开始一轮与上报用量按会话记账，超限返回 429 与原因', async () => {
+    const config = { ...env, LIMIT_SESSION_TURNS: '1', LIMIT_SESSION_TOKENS: '10' };
+    await open(config);
+    expect((await run(post('/api/quota/turn', { chatId }, bearer), config)).status).toBe(200);
+    const usage = await run(post('/api/quota/usage', { chatId, tokens: 10 }, bearer), config);
+    expect(await usage.json()).toEqual({ limit: { reason: 'session-tokens', resetAt: null } });
+    const refused = await run(post('/api/quota/turn', { chatId }, bearer), config);
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('retry-after')).toBeNull();
+    expect(await refused.json()).toMatchObject({ type: 'limit', reason: 'session-turns', resetAt: null });
+  });
+
+  it('没到上限时用量上报返回空', async () => {
+    await open(env);
+    const usage = await run(post('/api/quota/usage', { chatId, tokens: 10 }, bearer));
+    expect(await usage.json()).toEqual({ limit: null });
+  });
+
+  it('限额配错时返回 503，智能体不能开始', async () => {
+    const response = await run(post('/api/quota/turn', { chatId }, bearer), { ...env, LIMIT_SESSION_TURNS: '0' });
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain('LIMIT_SESSION_TURNS');
   });
 });

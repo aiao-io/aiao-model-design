@@ -1,6 +1,7 @@
 import type { AgentTurnData, PropertyTypeName, RelationKindName } from '@aiao-model-design/model-ops';
 import {
   applyOps,
+  encodeLimit,
   INVERSE_KIND,
   type ModelOp,
   type ModelSnapshot,
@@ -406,6 +407,11 @@ function lastUserText(messages: readonly UIMessage[]): string {
   return (user?.parts ?? []).flatMap(part => (part.type === 'text' ? [part.text] : [])).join('\n');
 }
 
+function nextUtcDay(): string {
+  const day = 86_400_000;
+  return new Date((Math.floor(Date.now() / day) + 1) * day).toISOString();
+}
+
 /** 按最后一条消息挑一段脚本。 */
 function scriptFor(
   messages: readonly UIMessage[],
@@ -416,6 +422,8 @@ function scriptFor(
   const answer = answeredQuestion(messages);
   if (answer) return orderTurn(script, answer);
   const text = lastUserText(messages);
+  if (text.includes('额度'))
+    return script.fail(encodeLimit({ reason: 'daily-tokens', resetAt: nextUtcDay() })).finish();
   if (text.includes('失败') && trigger !== 'regenerate-message') {
     return script.text('正在整理模型……').fail('模型服务超时，请重试').finish();
   }
@@ -451,7 +459,7 @@ type SendOptions = Parameters<AgentTransport['sendMessages']>[0];
  * 脚本化的会话传输：不连 Trigger.dev，按用户消息里的关键词回放一段预先写好的回复。
  *
  * 「博客」先思考再建三个实体（其中一次关系名冲突、校验失败后改正）；「订单」先提问，回答后按所选建模；
- * 「失败」中途报错，重试后正常；「慢」是一段长回复，用来停止；其余问题按当前模型回答，带了选中的实体时只回答它们。
+ * 「失败」中途报错，重试后正常；「额度」报全站当天用量用完；「慢」是一段长回复，用来停止；其余问题按当前模型回答，带了选中的实体时只回答它们。
  */
 export class ScriptedAgentTransport implements AgentTransport {
   readonly #speed = fixtureSpeed();

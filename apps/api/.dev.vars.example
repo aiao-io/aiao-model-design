@@ -1,2 +1,6 @@
 TRIGGER_API_URL="https://trigger.example.com"
 TRIGGER_SECRET_KEY="replace-with-environment-secret-key"
+# 智能体记账用的共享密钥（至少 16 个字符），与智能体环境变量 QUOTA_SECRET 一致
+QUOTA_SECRET="replace-with-a-random-secret"
+# 限额覆盖值，缺省时用默认值，见 README「用量限额」
+# LIMIT_SESSION_TURNS="40"

@@ -30,7 +30,7 @@ capabilities: []
 
 ### Out of Scope
 
-- 任何形式的访问控制、认证、配额或限流：谁能用、怎么认证、用量怎么计，留到需要时再设计，候选方向见 [future-requirements](../../future-requirements.md)。
+- 任何形式的访问控制、认证、配额或限流：本故事不做。限流与配额后来由 [MODEL-US-006](MODEL-US-006-usage-limits.md) 补上；谁能用、怎么认证留到需要时再设计，候选方向见 [future-requirements](../../future-requirements.md)。
 - 把去掉登录之前创建的会话在实例上的状态搬到新的 `chatId`：`chatId` 变了就是实例上的另一个会话，本故事只要求本地记录仍可查看、可继续发送（#13）。
 - 清理已部署 Worker 上遗留的 `SUPABASE_*` secret：它们不再被读取，部署说明里提示可以删除，不属于代码改动。
 - 本机 `nx dev` 去掉 Supabase 之后的真实运行：由 [MODEL-US-004](MODEL-US-004-local-dev-environment.md) #6～#9 承担。

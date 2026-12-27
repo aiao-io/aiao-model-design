@@ -242,6 +242,32 @@ test.describe('AI 对话面板', () => {
     await expect(panel.getByText('当前模型有 3 个实体')).toBeVisible(TURN);
   });
 
+  test('额度用完时用中文说明原因和恢复时间，模型与对话记录都还在，刷新后也在', async ({ page }) => {
+    const panel = await openPanel(page);
+    await send(panel, '设计一个博客');
+    await expect(panel.getByText('博客模型建好了')).toBeVisible(TURN);
+    await turnDone(panel);
+    await panel.getByRole('button', { name: '合并' }).click();
+
+    await send(panel, '额度');
+    const alert = panel.getByRole('alert');
+    await expect(alert).toContainText(/全站今天的 AI 用量额度已经用完，\d+月\d+日.*恢复/, TURN);
+    await expect(alert).not.toContainText('limit:');
+    await expect(panel.getByText('AI 服务暂不可用')).toHaveCount(0);
+    await expect(panel.locator('textarea')).toBeEnabled();
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Post', exact: true })).toBeVisible();
+    await page.getByTestId('toolbar-ai').click();
+    await panel.getByRole('button', { name: '对话记录' }).click();
+    await panel
+      .getByRole('button', { name: /设计一个博客/ })
+      .first()
+      .click();
+    await expect(panel.getByText('博客模型建好了')).toBeVisible();
+    await expect(panel.locator('[data-role="user"]').last()).toContainText('额度');
+  });
+
   test('丢弃先确认，合并后提示结果', async ({ page }) => {
     const panel = await openPanel(page);
     await send(panel, '设计一个博客');

@@ -4,7 +4,7 @@
 
 这是一个产品根目录：三个运行时 Nx 应用、一个浏览器 E2E 测试项目和一个产品私有包共同组成同一个产品，按[应用级需求与项目治理办法](requirements/application-governance.md)管理。产品需求、决策与验收台账见 [requirements](requirements/README.md)，目录边界与依赖规则见 [AGENTS.md](AGENTS.md)。
 
-> **目前没有登录，API 不限制访问。** 任何能访问 Worker 的人都可以为合法的 `chatId` 申请会话令牌，用 Worker 配置的 `TRIGGER_SECRET_KEY` 在你的 Trigger.dev 实例上建会话，模型与算力费用没有配额，也没有限流；`chatId` 里的会话 ID 是唯一把令牌限定到一个会话的东西。部署到公网之前先想清楚这一点，决策与代价见 [D-12](requirements/decisions.md#d-12去掉登录api-暂不限制)。
+> **目前没有登录。** 任何能访问 Worker 的人都可以申请会话、花你的模型与算力费用；只有[用量限额](#用量限额)限住速度和总量，分不出是谁，几个来源就能把全站当天的额度用完。限额也管不住持会话令牌直接改实例运行配置的人。部署到公网之前先想清楚这一点，见 [D-12](requirements/decisions.md#d-12去掉登录api-暂不限制)与 [D-17](requirements/decisions.md#d-17登录之前先限流与配额)。
 
 ## 结构
 
@@ -14,7 +14,7 @@
 | ---------------------------------------- | ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | [apps/web](apps/web)                     | `aiao-model-design-web`       | 浏览器（Angular）   | 模型的真相源（本地 AiaoRx）；每轮把模型快照发给智能体，把工具产出按 `toolCallId` 幂等写进 AI 分支                               |
 | [apps/web-e2e](apps/web-e2e)             | `aiao-model-design-web-e2e`   | 浏览器测试          | Chromium 用例：生产构建的冒烟（入口、模型持久化、视图切换）；脚本化智能体构建上的 AI 面板流程                                   |
-| [apps/api](apps/api)                     | `aiao-model-design-api`       | Cloudflare Worker   | 静态资源、为会话签发 Trigger.dev 令牌；不登录，不持有模型密钥                                                                   |
+| [apps/api](apps/api)                     | `aiao-model-design-api`       | Cloudflare Worker   | 静态资源、为会话签发 Trigger.dev 令牌、记 AI 用量；不登录，不持有模型密钥                                                       |
 | [apps/agent](apps/agent)                 | `aiao-model-design-agent`     | Trigger.dev（Node） | `chat.agent` 持久会话；在草稿上执行建模工具，校验失败把原因还给模型                                                             |
 | [packages/model-ops](packages/model-ops) | `aiao-model-design-model-ops` | 无（纯函数）        | `@aiao-model-design/model-ops`：web 与 agent 共用的快照类型、操作、校验、差异与概要                                             |
 | 产品根（本目录）                         | `aiao-model-design`           | —                   | 需求门禁、安全门禁、一次跑完全部门禁的 `verify`，以及本地开发环境 `dev`（`scripts/dev/`、`scripts/trigger/`、`infra/trigger/`） |
@@ -25,9 +25,11 @@ Worker 接口：
 | ------------------------- | ----------------------------------------------------------- | --------------------------- |
 | `GET /api/agent/config`   | 智能体是否可用、实例地址、任务 ID                           | `{ enabled, apiUrl, task }` |
 | `POST /api/agent/session` | 为 `chatId`（`md-<会话 ID>`）创建或刷新会话令牌，不需要登录 | `{ publicAccessToken }`     |
+| `POST /api/quota/turn`    | 智能体开始一轮前记账（`QUOTA_SECRET`）                      | `{}`                        |
+| `POST /api/quota/usage`   | 智能体上报一次模型调用的 token（`QUOTA_SECRET`）            | `{ limit }`                 |
 | `GET /health`             | Worker 健康检查                                             | `{ "ok": true }`            |
 
-`POST /api/agent/session` 的请求体是 `{ "chatId": "md-…" }`，只校验格式（`md-` 开头的字母、数字、`_`、`-`），不看调用方：缺失或非法返回 400，实例报告会话已关闭返回 409，未配置返回 503，实例不可达返回 502，方法不对返回 405。其他 `/api/*` 返回 404。
+`POST /api/agent/session` 的请求体是 `{ "chatId": "md-…" }`，只校验格式（`md-` 开头的字母、数字、`_`、`-`），不判定归属：缺失或非法返回 400，超过限额返回 429，实例报告会话已关闭返回 409，未配置或配置错误返回 503，实例不可达返回 502，方法不对返回 405。其他 `/api/*` 返回 404。429 的响应体是 `{ "type": "limit", "reason", "resetAt", "message", "status": 429 }`，`resetAt` 为 `null` 表示不会自动恢复，否则同时带 `retry-after`。
 
 浏览器拿到会话令牌后，用 `@trigger.dev/sdk/chat` 的 `TriggerChatTransport` 直接连实例的会话流；写入接口检查同源（跨站的浏览器写请求返回 403），令牌只能读写该会话。未配置 Trigger.dev 时，设计器禁用 AI 入口并说明原因。公网上的 Worker 配了开发环境密钥（`tr_dev_`）时，`/api/agent/config` 与 `/api/agent/session` 返回 503，见[部署](#部署)。迁移前的本地 AI 会话只读展示。
 
@@ -35,6 +37,7 @@ Worker 接口：
 
 - [model-designer.md](apps/agent/src/model-designer.md)：frontmatter 声明名称、默认模型（`deepseek:deepseek-flash`）与工具清单，正文是系统提示词。清单里有未注册的工具时启动即失败。
 - [tools/](apps/agent/src/tools/index.ts)：一工具一文件。工具只收名称、不收 UUID；新对象的 ID 由工具生成，`link_entities` 一次创建两端关系，删除实体时清理指向它的关系。修改成功后再校验整个模型，把这次修改带来的新问题附在结果末尾，模型当场修，收尾不再单独调用 `validate_model`。
+- [quota.ts](apps/agent/src/quota.ts)：每一轮开始前、每次模型调用后向 Worker 记账，超限时不调用模型，见[用量限额](#用量限额)。
 - [chat.ts](apps/agent/src/chat.ts)：每轮用浏览器快照新建草稿并绑定工具，在最新用户消息之前注入 `<model_state>`、`<since_your_last_turn>` 与 `<selected_entities>` 回读块；模型里用户填的文字按数据转义，见 [D-16](requirements/decisions.md#d-16选中的实体按-id-发送模型文字按数据处理)。每轮结束后 run 热机 5 分钟（Worker 建会话触发的预热 run 只热机 30 秒）；面板按发生顺序展示模型的 reasoning 片段，生成时展开、结束后可折叠；模型调用经 `@ai-sdk/otel` 记成 run trace 里的 span。取舍见 [D-13](requirements/decisions.md#d-13对话提速的取舍)。
 - 模型：`AGENT_MODEL` 覆盖默认模型，支持 `deepseek:<model>`（`DEEPSEEK_API_KEY`，可选 `DEEPSEEK_BASE_URL`）与 `anthropic:<model>`（`ANTHROPIC_API_KEY`，可选 `ANTHROPIC_BASE_URL`）。
 
@@ -79,7 +82,7 @@ pnpm nx run aiao-model-design:trigger-up
 # 2. 打开 http://127.0.0.1:8030，使用 local@trigger.dev 登录；魔法链接在下面的日志里
 pnpm nx run aiao-model-design:trigger-logs
 # 3. 在控制台创建组织与 model-design 项目，进入 Development / API keys 创建一个后端 key
-# 4. 模型密钥只写智能体本地环境，不进 Worker
+# 4. 模型密钥只写智能体本地环境，不进 Worker（用量限额的 QUOTA_URL、QUOTA_SECRET 由 nx dev 自动填）
 cp apps/agent/.env.agent.example apps/agent/.env.agent
 # 5. 后续 nx dev 会从本地实例恢复 Development key 和项目 ref，无需复制到 .dev.vars
 ```
@@ -115,6 +118,8 @@ cp apps/api/.dev.vars.example apps/api/.dev.vars
 pnpm nx run aiao-model-design-api:serve
 ```
 
+这种方式下额度密钥要自己配：`.dev.vars` 的 `QUOTA_SECRET` 与智能体环境里的同名变量一致，智能体的 `QUOTA_URL` 指向这个 Worker。
+
 该任务先构建 web，再在 `http://localhost:8788` 启动本地 Worker，与 `nx dev` 用同一个端口，不能同时运行。本地 Worker（`nx dev` 与 `serve` 都是）的出站请求支持 `HTTPS_PROXY`、`HTTP_PROXY` 和 `NO_PROXY`，代理只用于本地开发；`NO_PROXY` 默认含 localhost 与 127.0.0.1，本地 Trigger.dev 不走代理：
 
 ```bash
@@ -131,7 +136,7 @@ HTTPS_PROXY=http://127.0.0.1:7897 pnpm nx run aiao-model-design-api:serve
 
 实例按 Trigger.dev 官方的 [Docker 自托管文档](https://trigger.dev/docs/self-hosting/docker) 搭建（webapp 与 worker）。自建实例不支持 checkpoint：会话空闲时 run 会一直占着 worker，直到 `turnTimeout`（15 分钟）后退出，下一条消息再由续跑 run 从对象存储的会话快照恢复。
 
-在实例控制台为生产环境配置 `DEEPSEEK_API_KEY`（以及需要时的 `AGENT_MODEL`、`DEEPSEEK_BASE_URL`），然后部署：
+在实例控制台为生产环境配置 `DEEPSEEK_API_KEY`（以及需要时的 `AGENT_MODEL`、`DEEPSEEK_BASE_URL`），加上记账用的 `QUOTA_URL`、`QUOTA_SECRET`（见[用量限额](#用量限额)），然后部署：
 
 ```bash
 export TRIGGER_PROJECT_REF=proj_xxx
@@ -142,7 +147,7 @@ pnpm nx run aiao-model-design-agent:deploy -- --profile self-hosted
 
 ### 智能体（Trigger.dev Cloud）
 
-不自建实例时用 Trigger.dev Cloud（`https://api.trigger.dev`）。先 `trigger login --profile default` 登录，在项目 **Production** 环境的环境变量里配置 `DEEPSEEK_API_KEY`（以及需要时的 `AGENT_MODEL`、`DEEPSEEK_BASE_URL`），再部署：
+不自建实例时用 Trigger.dev Cloud（`https://api.trigger.dev`）。先 `trigger login --profile default` 登录，在项目 **Production** 环境的环境变量里配置 `DEEPSEEK_API_KEY`（以及需要时的 `AGENT_MODEL`、`DEEPSEEK_BASE_URL`）与 `QUOTA_URL`、`QUOTA_SECRET`，再部署：
 
 ```bash
 export TRIGGER_PROJECT_REF=proj_xxx
@@ -157,18 +162,19 @@ Cloud 上每轮结束后 run 热机 5 分钟，之后挂起；挂起后的下一
 
 ### Worker（Cloudflare）
 
-同一个 Worker 托管 web 的静态资源和会话签发。目前没有登录，API 不限制访问（见文首说明与 [D-12](requirements/decisions.md#d-12去掉登录api-暂不限制)）：任何能访问这个 Worker 的人都能建会话，消耗你的模型与算力额度。需要在公网限制调用时，先在 Worker 前面用平台层的访问控制或速率限制挡一层；应用层的访问控制留到需要时再设计。先检查构建和 Worker 打包：
+同一个 Worker 托管 web 的静态资源、会话签发和用量计数。目前没有登录（见文首说明）。先检查构建和 Worker 打包：
 
 ```bash
 pnpm nx run aiao-model-design-api:build
 ```
 
-在自己的 Cloudflare 账号登录并写入两个服务端 secret。`TRIGGER_SECRET_KEY` 必须是**部署了智能体的那个项目的 Production 环境密钥**（实例或 Cloud 控制台的 API keys 页，`tr_prod_` 开头），Cloud 的 `TRIGGER_API_URL` 为 `https://api.trigger.dev`：
+在自己的 Cloudflare 账号登录并写入三个服务端 secret（`QUOTA_SECRET` 用随机串，至少 16 个字符，例如 `openssl rand -hex 32`，与智能体环境变量里的一致）。`TRIGGER_SECRET_KEY` 必须是**部署了智能体的那个项目的 Production 环境密钥**（实例或 Cloud 控制台的 API keys 页，`tr_prod_` 开头），Cloud 的 `TRIGGER_API_URL` 为 `https://api.trigger.dev`：
 
 ```bash
 pnpm --dir apps/api exec wrangler login
 pnpm --dir apps/api exec wrangler secret put TRIGGER_API_URL
 pnpm --dir apps/api exec wrangler secret put TRIGGER_SECRET_KEY
+pnpm --dir apps/api exec wrangler secret put QUOTA_SECRET
 pnpm nx run aiao-model-design-api:deploy
 ```
 
@@ -182,6 +188,24 @@ Worker 名称为 `aiao-model-design`。部署后访问 `/health`、`/api/agent/c
 pnpm --dir apps/agent exec trigger runs list --profile default --project-ref "$TRIGGER_PROJECT_REF" --env prod --task model-designer
 ```
 
+### 用量限额
+
+限额都有默认值，要改时写在 `apps/api/wrangler.jsonc` 的 `vars` 里（本地写 `.dev.vars`）。值必须是正整数，配错时 `/api/agent/*` 与 `/api/quota/*` 返回 503 并指出变量名，AI 停用，不按默认值放行。
+
+| Worker 变量                        | 默认值   | 含义                               |
+| ---------------------------------- | -------- | ---------------------------------- |
+| `LIMIT_NEW_SESSIONS_PER_HOUR`      | 20       | 每个来源每小时新开的会话           |
+| `LIMIT_TOKEN_REFRESHES_PER_MINUTE` | 30       | 每个来源每分钟续签已有会话的次数   |
+| `LIMIT_SESSION_TURNS`              | 40       | 每个会话的轮数（发送、回答、重试） |
+| `LIMIT_SESSION_TOKENS`             | 2000000  | 每个会话的 token（输入加输出）     |
+| `LIMIT_DAILY_SESSIONS`             | 200      | 全站每天新开的会话                 |
+| `LIMIT_DAILY_TURNS`                | 1000     | 全站每天的轮数                     |
+| `LIMIT_DAILY_TOKENS`               | 10000000 | 全站每天的 token                   |
+
+全站额度按 UTC 自然日计，北京时间 08:00 恢复。智能体环境变量 `QUOTA_URL`（Worker 地址）与 `QUOTA_SECRET` 缺一项、或连不上 Worker 时，AI 不回复。计数在 Durable Object 里，首次 `wrangler deploy` 按 `wrangler.jsonc` 的 `migrations` 创建。
+
+第一次上线限额时按这个顺序：Worker 写好 secret 并部署，再配实例环境变量，最后部署智能体。取舍与限额管不到的地方见 [D-17](requirements/decisions.md#d-17登录之前先限流与配额)。
+
 ## 验证
 
 ```bash
@@ -190,7 +214,7 @@ pnpm nx run aiao-model-design:verify
 
 `verify` 依次跑完产品的 Nx 门禁：需求结构门禁与夹具测试、脚本单测、四个运行时子项目与 web-e2e 的 lint / typecheck（运行时子项目另跑 test）、web 构建与 Worker 打包、Worker 本地运行时测试（`test-worker`），以及安全门禁（`security-check`：web 构建产物里不能出现服务端密钥），并运行 Web Chromium smoke test。也可以单独跑某一项，比如 `pnpm nx run aiao-model-design-agent:test`。
 
-api、agent 与 model-ops 的测试门槛为语句、分支、函数、行均至少 80%；智能体测试用 `mockChatAgent` 驱动真实的轮次循环，不需要网络或实例。`test-worker` 在 wrangler 本地运行时里验证路由与不需要登录的会话签发。Web 当前覆盖率为语句 80.03%、分支 64.33%、函数 77.90%、行 82.93%，分支与函数仍有覆盖率债务。改了实体后用 `pnpm nx run aiao-model-design-web:generate-models` 重新生成模型。
+api、agent 与 model-ops 的测试门槛为语句、分支、函数、行均至少 80%；智能体测试用 `mockChatAgent` 驱动真实的轮次循环，不需要网络或实例。`test-worker` 在 wrangler 本地运行时里验证路由、不需要登录的会话签发、Durable Object 计数与超限提示。Web 当前覆盖率为语句 80.03%、分支 64.33%、函数 77.90%、行 82.93%，分支与函数仍有覆盖率债务。改了实体后用 `pnpm nx run aiao-model-design-web:generate-models` 重新生成模型。
 
 改了 SQL 预览（`apps/web/src/app/model-designer/sql/`）后用 `pnpm nx run aiao-model-design-web:test-sql` 把生成的 SQL 放到 PostgreSQL 上执行。它借用本地 Trigger.dev 栈里的 Postgres，需要 Docker，不在 `verify` 里，CI 的 dev-stack job 会跑。
 

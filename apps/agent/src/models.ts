@@ -1,7 +1,7 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import { locals } from '@trigger.dev/sdk';
-import type { LanguageModel } from 'ai';
+import type { wrapLanguageModel } from 'ai';
 
 /** 模型解析读取的环境变量，只配置在 Trigger.dev 实例上。 */
 export interface ModelEnvironment {
@@ -12,7 +12,10 @@ export interface ModelEnvironment {
   ANTHROPIC_BASE_URL?: string;
 }
 
-type ProviderFactory = (modelId: string, env: ModelEnvironment) => LanguageModel;
+/** 能套记账中间件的语言模型实例。 */
+export type AgentModel = Parameters<typeof wrapLanguageModel>[0]['model'];
+
+type ProviderFactory = (modelId: string, env: ModelEnvironment) => AgentModel;
 
 function required(env: ModelEnvironment, key: 'DEEPSEEK_API_KEY' | 'ANTHROPIC_API_KEY'): string {
   const value = env[key]?.trim();
@@ -46,7 +49,7 @@ const PROVIDERS: Readonly<Record<string, ProviderFactory>> = {
  *
  * 未知供应商、规格不完整或缺少对应密钥时直接抛错，不静默换成别的模型。
  */
-export function resolveModel(spec: string, env: ModelEnvironment): LanguageModel {
+export function resolveModel(spec: string, env: ModelEnvironment): AgentModel {
   const separator = spec.indexOf(':');
   const provider = spec.slice(0, Math.max(separator, 0));
   const modelId = spec.slice(separator + 1);
@@ -57,10 +60,10 @@ export function resolveModel(spec: string, env: ModelEnvironment): LanguageModel
 }
 
 /** 本次 run 使用的语言模型；测试经 `setupLocals` 预先放入模拟模型。 */
-export const languageModelKey = locals.create<LanguageModel>('model-designer.language-model');
+export const languageModelKey = locals.create<AgentModel>('model-designer.language-model');
 
 /** 取本次 run 的语言模型：`AGENT_MODEL` 优先，否则用智能体定义里的默认模型。 */
-export function agentModel(defaultSpec: string, env: ModelEnvironment = process.env): LanguageModel {
+export function agentModel(defaultSpec: string, env: ModelEnvironment = process.env): AgentModel {
   return (
     locals.get(languageModelKey) ?? locals.set(languageModelKey, resolveModel(env.AGENT_MODEL ?? defaultSpec, env))
   );

@@ -24,6 +24,7 @@
 
 ## 待验收
 
+- [MODEL-US-006](stories/platform/MODEL-US-006-usage-limits.md) AI 用量限额：代码与离线验证已完成。部署后还要在 Cloudflare 与真实实例上验证 #8、#9。
 - [MODEL-US-107](stories/agent/MODEL-US-107-selection-context.md) 选中的实体随消息发给智能体：代码与离线验证已完成。部署智能体与网页后，还要用真实模型验证 #11。
 
 ## 不排期目标

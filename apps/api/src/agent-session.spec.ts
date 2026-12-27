@@ -2,15 +2,21 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_TASK, agentConfig, startAgentSession, type AgentEnvironment } from './agent-session';
+import { memoryQuota } from './quota-testing';
 
 const upstream = vi.fn<typeof fetch>();
-const env: AgentEnvironment = { TRIGGER_SECRET_KEY: 'tr_secret', TRIGGER_API_URL: 'https://trigger.example.com/' };
+const env: AgentEnvironment = {
+  TRIGGER_SECRET_KEY: 'tr_secret',
+  TRIGGER_API_URL: 'https://trigger.example.com/',
+  QUOTA_SECRET: 'quota-secret-0123456789',
+  QUOTA: memoryQuota()
+};
 const chatId = 'md-0b5f2c8a-1d2e-4f3a-9b8c-7d6e5f4a3b2c';
 
 function sessionRequest(body: unknown, origin = 'https://designer.example'): Request {
   return new Request(`${origin}/api/agent/session`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.7' },
     body: typeof body === 'string' ? body : JSON.stringify(body)
   });
 }
@@ -18,8 +24,9 @@ function sessionRequest(body: unknown, origin = 'https://designer.example'): Req
 const configRequest = (origin = 'https://designer.example') => new Request(`${origin}/api/agent/config`);
 
 beforeEach(() => {
+  env.QUOTA = memoryQuota();
   vi.stubGlobal('fetch', upstream);
-  upstream.mockResolvedValue(
+  upstream.mockImplementation(async () =>
     Response.json({ id: 'session_1', publicAccessToken: 'pat-1', isCached: false }, { status: 201 })
   );
 });
@@ -33,10 +40,16 @@ describe('agentConfig', () => {
   it('大量非末尾斜杠仍可在有界时间内处理，保留路径并移除末尾斜杠', async () => {
     const probe = `
       import assert from 'node:assert/strict';
+      import { registerHooks } from 'node:module';
+      // 源码按打包器的写法省略扩展名，裸 Node 要补上。
+      registerHooks({
+        resolve: (specifier, context, next) =>
+          next(/^\\.\\.?\\//.test(specifier) ? specifier + '.ts' : specifier, context)
+      });
       const { agentConfig } = await import(process.argv[1]);
       const path = 'https://trigger.example.com/' + '/'.repeat(1_000_000) + 'segment';
       const request = new Request('https://designer.example/api/agent/config');
-      const response = agentConfig({ TRIGGER_SECRET_KEY: 'fixture-secret', TRIGGER_API_URL: path + '////' }, request);
+      const response = agentConfig({ TRIGGER_SECRET_KEY: 'fixture-secret', TRIGGER_API_URL: path + '////', QUOTA_SECRET: 'quota-secret-0123456789', QUOTA: { getByName: () => ({}) } }, request);
       assert.equal((await response.json()).apiUrl, path);
     `;
     await promisify(execFile)(
@@ -65,7 +78,7 @@ describe('agentConfig', () => {
 
 describe('开发环境密钥', () => {
   const developmentKey = 'tr_dev_sk_0123456789abcdefghij';
-  const development: AgentEnvironment = { ...env, TRIGGER_SECRET_KEY: developmentKey };
+  const development: AgentEnvironment = { ...env, TRIGGER_SECRET_KEY: developmentKey, QUOTA: memoryQuota() };
 
   it('部署在公网的 Worker 拒绝：它创建的 run 没有 worker 执行，只会等到 TTL 过期', async () => {
     const response = agentConfig(development, configRequest());
@@ -189,5 +202,73 @@ describe('startAgentSession', () => {
     const response = await startAgentSession(sessionRequest({ chatId }), env);
     expect(response.status).toBe(502);
     expect(await response.text()).not.toContain('tr_secret');
+  });
+});
+
+describe('申请会话的限额', () => {
+  const request = (id: string, headers: Record<string, string>, origin = 'https://designer.example') =>
+    new Request(`${origin}/api/agent/session`, { method: 'POST', headers, body: JSON.stringify({ chatId: id }) });
+  const from = (ip: string, id: string) => startAgentSession(request(id, { 'cf-connecting-ip': ip }), strict);
+  let strict: AgentEnvironment;
+  beforeEach(() => {
+    strict = { ...env, LIMIT_NEW_SESSIONS_PER_HOUR: '1' };
+  });
+
+  it('超过次数返回 429、原因与恢复时间，不调用实例', async () => {
+    expect((await from('203.0.113.7', 'md-1')).status).toBe(200);
+    const response = await from('203.0.113.7', 'md-2');
+    expect(response.status).toBe(429);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(await response.json()).toEqual({
+      type: 'limit',
+      status: 429,
+      reason: 'new-sessions',
+      resetAt: expect.stringMatching(/:00:00\.000Z$/),
+      message: expect.any(String)
+    });
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('续签已有会话不受新开次数影响', async () => {
+    await from('203.0.113.7', 'md-1');
+    expect((await from('203.0.113.7', 'md-1')).status).toBe(200);
+  });
+
+  it('来源只认 Cloudflare 写的 CF-Connecting-IP，客户端自己带的转发头换不出新额度', async () => {
+    await from('203.0.113.7', 'md-1');
+    const spoofed = request('md-2', {
+      'cf-connecting-ip': '203.0.113.7',
+      'x-forwarded-for': '198.51.100.1',
+      'x-real-ip': '198.51.100.2',
+      'true-client-ip': '198.51.100.3'
+    });
+    expect((await startAgentSession(spoofed, strict)).status).toBe(429);
+  });
+
+  it('同一个 /64 里换 IPv6 地址算同一个来源', async () => {
+    expect((await from('2001:db8:1:2::1', 'md-1')).status).toBe(200);
+    expect((await from('2001:db8:1:2:ffff:0:0:9', 'md-2')).status).toBe(429);
+    expect((await from('2001:db8:1:3::1', 'md-3')).status).toBe(200);
+  });
+
+  it('公网请求没有来源地址时报错，不放行；本机回环地址可以没有', async () => {
+    expect((await startAgentSession(request('md-1', {}), strict)).status).toBe(503);
+    expect(upstream).not.toHaveBeenCalled();
+    expect((await startAgentSession(request('md-1', {}, 'http://127.0.0.1:8788'), strict)).status).toBe(200);
+  });
+
+  it.each([
+    ['限额不是正整数', { LIMIT_DAILY_TURNS: 'many' }, 'LIMIT_DAILY_TURNS'],
+    ['缺少额度密钥', { QUOTA_SECRET: undefined }, 'QUOTA_SECRET'],
+    ['额度密钥太短', { QUOTA_SECRET: 'short' }, 'QUOTA_SECRET'],
+    ['没有绑定计数存储', { QUOTA: undefined }, 'QUOTA']
+  ])('%s时配置与签发都返回 503 并指出原因，不调用实例', async (_name, patch, name) => {
+    const broken = { ...env, ...patch };
+    const config = agentConfig(broken, new Request('https://designer.example/api/agent/config'));
+    expect(config.status).toBe(503);
+    expect(await config.text()).toContain(name);
+    expect((await startAgentSession(sessionRequest({ chatId }), broken)).status).toBe(503);
+    expect(upstream).not.toHaveBeenCalled();
   });
 });

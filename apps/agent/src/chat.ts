@@ -1,10 +1,12 @@
 import { OpenTelemetry } from '@ai-sdk/otel';
+import { locals } from '@trigger.dev/sdk';
 import { chat } from '@trigger.dev/sdk/ai';
 import { registerTelemetry, stepCountIs } from 'ai';
 import { agentClientData, requireClientData, type AgentClientData } from './client-data';
 import { parseAgentDefinition, pickTools } from './definition';
 import source from './model-designer.md';
 import { agentModel } from './models';
+import { meteredModel, quotaClient } from './quota';
 import { injectBeforeLastUser, readbackBlock } from './readback';
 import { bindTools, createDraftStore, TOOL_FACTORIES } from './tools';
 
@@ -25,7 +27,7 @@ const TURN_TIMEOUT = '15m';
  */
 const IDLE_TIMEOUT_SECONDS = 300;
 
-/** Worker 建会话时触发的预热 run 等第一条消息的热机秒数；API 不限制调用方，不跟着放大到 5 分钟（D-12）。 */
+/** Worker 建会话时触发的预热 run 等第一条消息的热机秒数；API 不要求登录，不跟着放大到 5 分钟（D-12）。 */
 const PRELOAD_IDLE_TIMEOUT_SECONDS = 30;
 
 /**
@@ -33,6 +35,11 @@ const PRELOAD_IDLE_TIMEOUT_SECONDS = 30;
  * 带首字时间与 token 数，也会记录提示词与输出。静态导入才会被打进部署包；chat.agent 启动时发现已注册，不会再注册一次。
  */
 registerTelemetry(new OpenTelemetry());
+
+/**
+ * 记账用的会话 ID。只在开跑时取一次：之后每条消息里的 `chatId` 是浏览器写的，改了它就能换一份额度。
+ */
+const sessionIdKey = locals.create<string>('model-designer.session-id');
 
 function turnTools(clientData: AgentClientData | undefined) {
   const draft = createDraftStore(requireClientData(clientData).model);
@@ -49,16 +56,21 @@ export const modelDesignerAgent = chat.withClientData({ schema: agentClientData 
   turnTimeout: TURN_TIMEOUT,
   idleTimeoutInSeconds: IDLE_TIMEOUT_SECONDS,
   preloadIdleTimeoutInSeconds: PRELOAD_IDLE_TIMEOUT_SECONDS,
+  onBoot: ({ chatId }) => void locals.set(sessionIdKey, chatId),
   tools: ({ clientData }) => turnTools(clientData),
   prepareMessages: ({ messages, clientData, reason }) =>
     reason === 'run' ? injectBeforeLastUser(messages, readbackBlock(requireClientData(clientData))) : messages,
-  run: async ({ messages, tools, signal, streamText }) =>
-    streamText({
-      model: agentModel(definition.model),
+  /** 调用模型的唯一入口；限额在这里执行，浏览器绕不过去（D-17）。 */
+  run: async ({ messages, tools, signal, streamText }) => {
+    const quota = quotaClient(locals.getOrThrow(sessionIdKey), process.env);
+    await quota.startTurn();
+    return streamText({
+      model: meteredModel(agentModel(definition.model), quota),
       system: definition.system,
       messages,
       tools,
       abortSignal: signal,
       stopWhen: stepCountIs(MAX_STEPS)
-    })
+    });
+  }
 });

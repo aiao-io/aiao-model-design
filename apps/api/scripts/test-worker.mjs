@@ -13,9 +13,17 @@ const app = new URL('../', import.meta.url).pathname;
 const origin = 'http://127.0.0.1:4389';
 const temporary = await mkdtemp(join(tmpdir(), 'model-design-worker-'));
 const envFile = join(temporary, '.dev.vars');
+const quotaSecret = 'test-quota-secret-0123456789';
 await writeFile(
   envFile,
-  ['TRIGGER_API_URL="http://trigger.invalid"', 'TRIGGER_SECRET_KEY="test-trigger-secret"'].join('\n')
+  [
+    'TRIGGER_API_URL="http://trigger.invalid"',
+    'TRIGGER_SECRET_KEY="test-trigger-secret"',
+    `QUOTA_SECRET="${quotaSecret}"`,
+    'LIMIT_NEW_SESSIONS_PER_HOUR="4"',
+    'LIMIT_SESSION_TURNS="2"',
+    'LIMIT_DAILY_TURNS="3"'
+  ].join('\n')
 );
 const configFile = join(temporary, 'wrangler.json');
 const workerConfig = JSON.parse(await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
@@ -123,6 +131,43 @@ function sessionPost(chatId, headers = {}) {
   };
 }
 
+async function quota(path, body, secret = quotaSecret) {
+  const response = await fetch(`${origin}/api/quota/${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` },
+    body: JSON.stringify(body)
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+/** 计数在 workerd 的 Durable Object 里：并发请求也不能超过上限。 */
+async function checkQuota() {
+  assert.equal((await quota('turn', { chatId: 'md-worker-chat-1' }, 'wrong-secret-0123456789')).status, 401);
+  assert.equal((await quota('turn', { chatId: 'md-forged' })).body.reason, 'unknown-session');
+  const burst = await Promise.all(Array.from({ length: 5 }, () => quota('turn', { chatId: 'md-worker-chat-1' })));
+  assert.deepEqual(burst.map(reply => reply.status).sort(), [200, 200, 429, 429, 429]);
+  assert.equal(burst.find(reply => reply.status === 429).body.reason, 'session-turns');
+  assert.deepEqual((await quota('usage', { chatId: 'md-worker-chat-1', tokens: 10 })).body, { limit: null });
+  assert.equal((await quota('turn', { chatId: 'md-worker-chat-2' })).status, 200);
+  const daily = await quota('turn', { chatId: 'md-worker-chat-2' });
+  assert.equal(daily.status, 429);
+  assert.equal(daily.body.reason, 'daily-turns');
+  assert.match(daily.body.resetAt, /T00:00:00\.000Z$/);
+  console.log('workerd 里的计数：会话上限与全站当天上限生效，并发不超额');
+}
+
+/** 新开会话按来源限频；续签已有会话单独计数。 */
+async function checkSessionRate() {
+  const renewal = await fetch(`${origin}/api/agent/session`, sessionPost('md-worker-chat-1'));
+  assert.equal(renewal.status, 200);
+  const refused = await fetch(`${origin}/api/agent/session`, sessionPost('md-worker-chat-4'));
+  assert.equal(refused.status, 429);
+  assert.ok(Number(refused.headers.get('retry-after')) > 0);
+  const body = await refused.json();
+  assert.ok(['new-sessions', 'daily-turns'].includes(body.reason), body.reason);
+  console.log(`超额的新会话返回 429（${body.reason}），续签照常`);
+}
+
 let browser;
 let proxy;
 try {
@@ -187,7 +232,7 @@ try {
   assert.equal(sessionRequests.length, 3, '同源请求签发一次，跨站请求到不了实例');
   console.log('开发代理放行同源请求，拒绝跨站请求');
   browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: 'zh-CN' });
   await page.goto(`${origin}/model-designer/canvas`);
   await page.getByTestId('toolbar-ai').click();
   const input = page.getByTestId('ai-drawer').locator('textarea');
@@ -201,6 +246,17 @@ try {
   assert.equal(response.status(), 200);
   assert.match(response.request().postDataJSON().chatId, /^md-[A-Za-z0-9_-]+$/);
   console.log('真实浏览器无需登录发送第一条消息，Worker 为会话签发令牌');
+
+  await checkQuota();
+  await checkSessionRate();
+  // 上一轮指向连不上的实例，结束得早晚不定；刷新后直接是空闲的新对话。
+  await page.reload();
+  await page.getByTestId('toolbar-ai').click();
+  await input.fill('再设计一个订单系统');
+  await input.press('Enter');
+  const alert = page.getByTestId('ai-drawer').getByRole('alert');
+  await alert.filter({ hasText: '全站今天的 AI 回复次数已经用完' }).waitFor({ timeout: 30000 });
+  console.log('真实浏览器经真实会话传输收到 429，面板用中文说明原因与恢复时间');
 } finally {
   await browser?.close();
   await proxy?.close();

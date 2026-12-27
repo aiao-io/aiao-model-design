@@ -3,13 +3,15 @@ import { mockChatAgent } from '@trigger.dev/sdk/ai/test';
 import { OpenTelemetry } from '@ai-sdk/otel';
 import type { LanguageModelV4Prompt, LanguageModelV4StreamPart } from '@ai-sdk/provider';
 import type { ModelToolOutput } from '@aiao-model-design/model-ops';
+import { encodeLimit, type LimitNotice } from '@aiao-model-design/model-ops';
 import { sampleShop } from '@aiao-model-design/model-ops/testing';
 import { simulateReadableStream, type UIMessage, type UIMessageChunk } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelDesignerAgent } from './chat';
 import type { AgentClientData } from './client-data';
 import { languageModelKey } from './models';
+import { allow, stubQuota, type QuotaCall } from './quota-testing';
 
 const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
@@ -75,8 +77,15 @@ function start(model: MockLanguageModelV4, clientData: AgentClientData | undefin
   return harness;
 }
 
+let quotaCalls: QuotaCall[];
+beforeEach(() => {
+  quotaCalls = stubQuota();
+});
+
 afterEach(async () => {
   await Promise.all(harnesses.splice(0).map(harness => harness.close()));
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe('模型调用的 trace', () => {
@@ -238,5 +247,125 @@ describe('modelDesignerAgent', () => {
     ]);
     expect(outputs(turn.chunks)).toEqual([]);
     expect(model.doStreamCalls).toHaveLength(1);
+  });
+});
+
+function errors(chunks: UIMessageChunk[]): string[] {
+  return chunks.flatMap(chunk => (chunk.type === 'error' ? [chunk.errorText] : []));
+}
+
+describe('用量限额', () => {
+  const clientData = (): AgentClientData => ({ model: sampleShop(), edits: [] });
+  const refuse = (notice: LimitNotice) => Response.json({ type: 'limit', ...notice }, { status: 429 });
+  const addTag = () => toolStep('add_entities', { entities: [{ name: 'Tag', displayName: '标签', properties: [] }] });
+
+  it('每一轮先记账，每次模型调用后上报 token', async () => {
+    const model = new MockLanguageModelV4({ doStream: [addTag(), textStep('好的。')] });
+    await start(model, clientData()).sendMessage(userMessage('u1', '加标签'));
+    expect(quotaCalls.map(call => [call.path, call.body])).toEqual([
+      ['/api/quota/turn', { chatId: 'md-session-1' }],
+      ['/api/quota/usage', { chatId: 'md-session-1', tokens: 15 }],
+      ['/api/quota/usage', { chatId: 'md-session-1', tokens: 15 }]
+    ]);
+    expect(quotaCalls.every(call => call.authorization === 'Bearer quota-secret-0123456789')).toBe(true);
+  });
+
+  it.each<LimitNotice>([
+    { reason: 'session-turns', resetAt: null },
+    { reason: 'daily-turns', resetAt: '2026-12-28T00:00:00.000Z' }
+  ])('超限 $reason 时不调用模型，原因随错误发给浏览器', async notice => {
+    quotaCalls = stubQuota(() => refuse(notice));
+    const model = new MockLanguageModelV4();
+    const turn = await start(model, clientData()).sendMessage(userMessage('u1', '加标签'));
+    expect(model.doStreamCalls).toHaveLength(0);
+    expect(errors(turn.chunks)).toEqual([encodeLimit(notice)]);
+  });
+
+  it('一轮进行中额度用完，不再发起下一次模型调用，已做的修改保留', async () => {
+    const notice: LimitNotice = { reason: 'session-tokens', resetAt: null };
+    stubQuota(call => (call.path === '/api/quota/usage' ? Response.json({ limit: notice }) : allow(call)));
+    const model = new MockLanguageModelV4({ doStream: [addTag(), textStep('不该走到这里')] });
+    const turn = await start(model, clientData()).sendMessage(userMessage('u1', '加标签'));
+    expect(model.doStreamCalls).toHaveLength(1);
+    expect(outputs(turn.chunks)).toEqual([expect.objectContaining({ ok: true })]);
+    expect(errors(turn.chunks)).toEqual([encodeLimit(notice)]);
+  });
+
+  it('最后一次调用才用完额度时，这一轮正常结束', async () => {
+    const notice: LimitNotice = { reason: 'session-tokens', resetAt: null };
+    stubQuota(call => (call.path === '/api/quota/usage' ? Response.json({ limit: notice }) : allow(call)));
+    const model = new MockLanguageModelV4({ doStream: [textStep('好的。')] });
+    const turn = await start(model, clientData()).sendMessage(userMessage('u1', '你好'));
+    expect(text(turn.chunks)).toBe('好的。');
+    expect(errors(turn.chunks)).toEqual([]);
+  });
+
+  it('记账用开跑时的会话 ID：浏览器在消息里改 chatId 换不出新额度', async () => {
+    const model = new MockLanguageModelV4({ doStream: [textStep('好的。'), textStep('好的。')] });
+    const harness = start(model, clientData());
+    await harness.sendMessage(userMessage('u1', '你好'));
+    const payload = {
+      chatId: 'md-forged',
+      trigger: 'submit-message',
+      message: userMessage('u2', '继续'),
+      metadata: clientData()
+    };
+    await harness.deliverInput({ kind: 'message', payload }, 100);
+    await vi.waitFor(() => expect(model.doStreamCalls).toHaveLength(2));
+    await vi.waitFor(() => expect(quotaCalls).toHaveLength(4));
+    expect(quotaCalls.map(call => call.body.chatId)).toEqual(Array(4).fill('md-session-1'));
+  });
+
+  it.each([
+    ['额度接口报错', () => Response.json({ message: 'QUOTA_SECRET' }, { status: 503 })],
+    ['额度接口连不上', () => Promise.reject(new Error('ECONNREFUSED'))],
+    ['密钥不对', () => Response.json({}, { status: 401 })],
+    ['429 没有说明原因', () => Response.json({}, { status: 429 })]
+  ])('%s时这一轮不开始，不放行', async (_name, reply) => {
+    stubQuota(reply);
+    const model = new MockLanguageModelV4();
+    const turn = await start(model, clientData()).sendMessage(userMessage('u1', '你好'));
+    expect(model.doStreamCalls).toHaveLength(0);
+    expect(errors(turn.chunks)).toEqual([expect.stringContaining('额度服务')]);
+  });
+
+  it.each(['QUOTA_URL', 'QUOTA_SECRET'])('缺少 %s 时报错，不调用模型', async name => {
+    vi.stubEnv(name, '');
+    const model = new MockLanguageModelV4();
+    const turn = await start(model, clientData()).sendMessage(userMessage('u1', '你好'));
+    expect(model.doStreamCalls).toHaveLength(0);
+    expect(errors(turn.chunks)).toEqual([expect.stringContaining(name)]);
+  });
+
+  it('用量报不上去时这一轮按失败处理', async () => {
+    stubQuota(call => (call.path === '/api/quota/usage' ? new Response('', { status: 500 }) : allow(call)));
+    const model = new MockLanguageModelV4({ doStream: [addTag(), textStep('不该走到这里')] });
+    const turn = await start(model, clientData()).sendMessage(userMessage('u1', '加标签'));
+    expect(model.doStreamCalls).toHaveLength(1);
+    expect(errors(turn.chunks)).toEqual([expect.stringContaining('额度服务')]);
+  });
+
+  it.each([{ limit: { reason: 'future-reason', resetAt: null } }, {}])(
+    '用量接口回了看不懂的内容 %j 时停下，不当作没超限',
+    async reply => {
+      stubQuota(call => (call.path === '/api/quota/usage' ? Response.json(reply) : allow(call)));
+      const model = new MockLanguageModelV4({ doStream: [addTag(), textStep('不该走到这里')] });
+      const turn = await start(model, clientData()).sendMessage(userMessage('u1', '加标签'));
+      expect(model.doStreamCalls).toHaveLength(1);
+      expect(errors(turn.chunks)).toEqual([expect.stringContaining('额度服务')]);
+    }
+  );
+
+  it('模型没有返回用量时按失败处理：记不了账就不能继续', async () => {
+    const missing = { inputTokens: { total: undefined }, outputTokens: { total: undefined } };
+    const model = new MockLanguageModelV4({
+      doStream: [
+        stream([
+          { type: 'finish', finishReason: { unified: 'stop', raw: 'stop' }, usage: missing as unknown as typeof usage }
+        ])
+      ]
+    });
+    const turn = await start(model, clientData()).sendMessage(userMessage('u1', '你好'));
+    expect(errors(turn.chunks)).toEqual([expect.stringContaining('用量')]);
   });
 });

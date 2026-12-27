@@ -11,7 +11,7 @@
 | `.`                  | `aiao-model-design`           | `scope:model-design`                           | 需求门禁、安全门禁、聚合验证 `verify`、本地开发环境 `dev`（`scripts/dev/`、`scripts/trigger/`、`infra/trigger/`） |
 | `apps/web`           | `aiao-model-design-web`       | `scope:model-design` `type:app` `layer:ui`     | Angular 设计器（浏览器）                                                                                          |
 | `apps/web-e2e`       | `aiao-model-design-web-e2e`   | `scope:model-design` `type:e2e`                | Web 构建产物的 Chromium 用例：生产构建冒烟，脚本化智能体构建上的 AI 面板                                          |
-| `apps/api`           | `aiao-model-design-api`       | `scope:model-design` `type:app` `layer:server` | Cloudflare Worker：智能体会话签发（目前不登录）                                                                   |
+| `apps/api`           | `aiao-model-design-api`       | `scope:model-design` `type:app` `layer:server` | Cloudflare Worker：智能体会话签发与 AI 用量记账（目前不登录）                                                     |
 | `apps/agent`         | `aiao-model-design-agent`     | `scope:model-design` `type:app` `layer:server` | Trigger.dev 建模智能体                                                                                            |
 | `packages/model-ops` | `aiao-model-design-model-ops` | `scope:model-design` `type:lib` `layer:domain` | `@aiao-model-design/model-ops` 纯函数                                                                             |
 
@@ -21,6 +21,7 @@
 apps/web ───────┐
                 ├──> packages/model-ops（@aiao-model-design/model-ops）
 apps/agent ─────┘
+apps/api ───────> packages/model-ops（只用类型）
 apps/web-e2e ───> apps/web 构建产物
 apps/* ──────> aiao 平台公共包（@aiao/*，源码在 aiao-io/aiao）
 ```
@@ -34,7 +35,7 @@ apps/* ──────> aiao 平台公共包（@aiao/*，源码在 aiao-io/ai
 ## 需求
 
 - 故事编号 `MODEL-US-XXX`、史诗 `MODEL-EPIC-XXX`，约定见 [requirements/CONVENTIONS.md](requirements/CONVENTIONS.md)。
-- 跨应用的会话、数据契约与部署写在产品级故事里；只属于一个子应用的行为在故事的范围或实现文件里标明归属。目前没有登录与访问控制，见 [D-12](requirements/decisions.md#d-12去掉登录api-暂不限制)。
+- 跨应用的会话、数据契约与部署写在产品级故事里；只属于一个子应用的行为在故事的范围或实现文件里标明归属。目前没有登录与访问控制，见 [D-12](requirements/decisions.md#d-12去掉登录api-暂不限制)；AI 用量限额见 [D-17](requirements/decisions.md#d-17登录之前先限流与配额)。
 - 平台能力用 `capabilities: [rx:US-XXX]` 引用，不复制平台根故事。
 
 ## 常用命令
