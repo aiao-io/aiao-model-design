@@ -597,6 +597,8 @@ export const DEFAULT_TRANSLATIONS: ModelDesignerTranslations = {
       'daily-turns':
         'Today’s limit of AI replies on this site is reached and resets at {time}. Your model and chats are kept.',
       'daily-tokens': 'Today’s AI budget of this site is used up and resets at {time}. Your model and chats are kept.',
+      'source-daily':
+        'Your network used up its share of today’s AI budget. It resets at {time}. Your model and chats are kept.',
       'unknown-session': 'This chat has to be restarted. Start a new chat to continue. Your model and chats are kept.'
     },
     dateLocale: 'en-US',

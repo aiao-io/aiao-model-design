@@ -1,6 +1,6 @@
 import { agentConfig, startAgentSession, type AgentEnvironment } from '../agent-session';
 import { failure } from '../http';
-import { quotaRoute } from '../quota-api';
+import { quotaRoute, type QuotaAction } from '../quota-api';
 
 /** 前端与智能体会话签发共用的 Worker 绑定。 */
 export interface EdgeEnvironment extends AgentEnvironment {
@@ -24,7 +24,7 @@ async function apiRoute(request: Request, env: EdgeEnvironment, path: string): P
     return request.method === 'GET' ? agentConfig(env, request) : methodNotAllowed('GET');
   if (path === '/api/agent/session')
     return request.method === 'POST' ? startAgentSession(request, env) : methodNotAllowed('POST');
-  const quota = /^\/api\/quota\/(turn|usage)$/.exec(path)?.[1] as 'turn' | 'usage' | undefined;
+  const quota = /^\/api\/quota\/(turn|reserve|settle)$/.exec(path)?.[1] as QuotaAction | undefined;
   if (quota) return request.method === 'POST' ? quotaRoute(request, env, quota) : methodNotAllowed('POST');
   return Response.json({ error: 'not_found' }, { status: 404 });
 }

@@ -1,3 +1,4 @@
+import type { LanguageModelV4StreamPart } from '@ai-sdk/provider';
 import { encodeLimit, limitNotice, type LimitNotice } from '@aiao-model-design/model-ops';
 import { wrapLanguageModel } from 'ai';
 import type { AgentModel } from './models';
@@ -21,8 +22,10 @@ export class LimitError extends Error {
 export interface Quota {
   /** 开始一轮之前记账；超限抛 {@link LimitError}。 */
   startTurn(): Promise<void>;
-  /** 上报一次模型调用的 token；返回值非空说明额度到此用完。 */
-  recordUsage(tokens: number): Promise<LimitNotice | null>;
+  /** 调用模型之前预扣估算的 token；剩下的额度放不下时抛 {@link LimitError}。 */
+  reserve(tokens: number): Promise<void>;
+  /** 调用结束后把预扣的换成真实用量。 */
+  settle(reserved: number, used: number): Promise<void>;
 }
 
 function required(env: QuotaEnvironment, key: keyof QuotaEnvironment): string {
@@ -42,8 +45,8 @@ export function quotaClient(chatId: string, env: QuotaEnvironment): Quota {
   const base = required(env, 'QUOTA_URL').replace(/\/+$/, '');
   const authorization = `Bearer ${required(env, 'QUOTA_SECRET')}`;
 
-  async function call(path: string, body: object): Promise<unknown> {
-    const response = await fetch(`${base}${path}`, {
+  async function call(action: string, body: object): Promise<void> {
+    const response = await fetch(`${base}/api/quota/${action}`, {
       method: 'POST',
       headers: { authorization, 'content-type': 'application/json' },
       body: JSON.stringify({ chatId, ...body }),
@@ -51,23 +54,18 @@ export function quotaClient(chatId: string, env: QuotaEnvironment): Quota {
     }).catch(() => {
       throw unavailable('连不上');
     });
-    const result: unknown = await response.json().catch(() => null);
+    const result = (await response.json().catch(() => null)) as { granted?: unknown } | null;
     const refused = response.status === 429 ? limitNotice(result) : null;
     if (refused) throw new LimitError(refused);
     if (!response.ok) throw unavailable(`HTTP ${response.status}`);
-    return result;
+    // 地址配到了别的服务上也可能回 200，要看到明确的放行才算数。
+    if (result?.granted !== true) throw unavailable('响应无法识别');
   }
 
   return {
-    startTurn: async () => void (await call('/api/quota/turn', {})),
-    recordUsage: async tokens => {
-      const result = await call('/api/quota/usage', { tokens });
-      const limit = typeof result === 'object' && result !== null && 'limit' in result ? result.limit : undefined;
-      if (limit === null) return null;
-      const notice = limitNotice(limit);
-      if (!notice) throw unavailable('响应里的 limit 无法识别');
-      return notice;
-    }
+    startTurn: () => call('turn', {}),
+    reserve: tokens => call('reserve', { tokens }),
+    settle: (reserved, used) => call('settle', { reserved, used })
   };
 }
 
@@ -83,29 +81,55 @@ function totalTokens({ inputTokens, outputTokens }: TokenUsage): number {
 }
 
 /**
- * 给模型套上记账：每次调用结束时上报用量，额度用完后拒绝下一次调用。
+ * 按 UTF-8 字节数的三分之一估算 token：中文一字一个，英文三个字符一个。
+ *
+ * DeepSeek 公布的折算是中文 0.6、英文 0.3，这里略微偏高；只在拿不到真实用量时作数。
+ */
+function estimateTokens(input: unknown): number {
+  return Math.ceil(Buffer.byteLength(JSON.stringify(input)) / 3);
+}
+
+/**
+ * 一次模型调用的记账：返回用量时把预扣的换成真实数字。
+ *
+ * 点停止后拿不到用量，预扣不退，再按同样的估算补上已经生成的输出：只算提示词的话，
+ * 每次都在快写完时停止，长输出就一直不记账（D-17）。
+ */
+function metering(reserved: number, quota: Quota) {
+  let output = '';
+  let settled = false;
+  const settle = (used: number) => {
+    settled = true;
+    return quota.settle(reserved, used);
+  };
+  return new TransformStream<LanguageModelV4StreamPart, LanguageModelV4StreamPart>({
+    async transform(part, controller) {
+      if ('delta' in part) output += part.delta;
+      if (part.type === 'finish') await settle(totalTokens(part.usage));
+      controller.enqueue(part);
+    },
+    async cancel() {
+      if (!settled) await settle(reserved + estimateTokens(output));
+    }
+  });
+}
+
+/**
+ * 给模型套上记账：每次调用之前按提示词预扣，剩下的额度放不下就不调用。
  *
  * 放在模型这一层，一轮里的每一步都经过这里，记账失败也会让这一轮报错。
- * 中途停止的调用拿不到用量，不计 token，由轮数上限兜住总量（D-17）。
+ * 先扣后用，是因为中途停止或报错的调用拿不到用量：反复发送再停止绕不过 token 上限（D-17）。
  */
 export function meteredModel(model: AgentModel, quota: Quota): AgentModel {
-  let spent: LimitNotice | null = null;
   return wrapLanguageModel({
     model,
     middleware: {
       specificationVersion: 'v4',
-      wrapStream: async ({ doStream }) => {
-        if (spent) throw new LimitError(spent);
+      wrapStream: async ({ doStream, params }) => {
+        const reserved = estimateTokens([params.prompt, params.tools]);
+        await quota.reserve(reserved);
         const result = await doStream();
-        const stream = result.stream.pipeThrough(
-          new TransformStream({
-            async transform(part, controller) {
-              if (part.type === 'finish') spent = await quota.recordUsage(totalTokens(part.usage));
-              controller.enqueue(part);
-            }
-          })
-        );
-        return { ...result, stream };
+        return { ...result, stream: result.stream.pipeThrough(metering(reserved, quota)) };
       }
     }
   });

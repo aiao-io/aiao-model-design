@@ -4,6 +4,7 @@
  * - `new-sessions`、`token-refresh`：同一来源地址申请会话太频繁
  * - `session-turns`、`session-tokens`：这个会话的额度用完
  * - `daily-sessions`、`daily-turns`、`daily-tokens`：全站当天的额度用完
+ * - `source-daily`：同一来源地址当天的份额用完，别的来源还能用
  * - `unknown-session`：这个会话没有经 Worker 申请过
  */
 export const LIMIT_REASONS = [
@@ -14,6 +15,7 @@ export const LIMIT_REASONS = [
   'daily-sessions',
   'daily-turns',
   'daily-tokens',
+  'source-daily',
   'unknown-session'
 ] as const;
 

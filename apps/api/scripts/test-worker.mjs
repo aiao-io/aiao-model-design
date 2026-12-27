@@ -1,4 +1,4 @@
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -14,6 +14,8 @@ const origin = 'http://127.0.0.1:4389';
 const temporary = await mkdtemp(join(tmpdir(), 'model-design-worker-'));
 const envFile = join(temporary, '.dev.vars');
 const quotaSecret = 'test-quota-secret-0123456789';
+/** 等 Worker 启动、等页面反应的上限：本机常同时跑着别的任务。 */
+const BUSY_TIMEOUT = 60_000;
 await writeFile(
   envFile,
   [
@@ -22,7 +24,9 @@ await writeFile(
     `QUOTA_SECRET="${quotaSecret}"`,
     'LIMIT_NEW_SESSIONS_PER_HOUR="4"',
     'LIMIT_SESSION_TURNS="2"',
-    'LIMIT_DAILY_TURNS="3"'
+    'LIMIT_DAILY_TURNS="3"',
+    // 所有请求都来自本机这一个来源，份额放满才能测到全站上限
+    'LIMIT_SOURCE_DAILY_PERCENT="100"'
   ].join('\n')
 );
 const configFile = join(temporary, 'wrangler.json');
@@ -112,7 +116,7 @@ server.on('error', error => {
 });
 
 async function waitForWorker() {
-  const deadline = Date.now() + 60000;
+  const deadline = Date.now() + BUSY_TIMEOUT;
   while (Date.now() < deadline) {
     if (serverError) throw serverError;
     if (server.exitCode !== null) throw new Error(`Worker exited: ${logs}`);
@@ -147,7 +151,16 @@ async function checkQuota() {
   const burst = await Promise.all(Array.from({ length: 5 }, () => quota('turn', { chatId: 'md-worker-chat-1' })));
   assert.deepEqual(burst.map(reply => reply.status).sort(), [200, 200, 429, 429, 429]);
   assert.equal(burst.find(reply => reply.status === 429).body.reason, 'session-turns');
-  assert.deepEqual((await quota('usage', { chatId: 'md-worker-chat-1', tokens: 10 })).body, { limit: null });
+  assert.equal(
+    (await quota('reserve', { chatId: 'md-worker-chat-1', tokens: 2_000_001 })).body.reason,
+    'session-tokens'
+  );
+  const reserved = await Promise.all(
+    Array.from({ length: 3 }, () => quota('reserve', { chatId: 'md-worker-chat-1', tokens: 900_000 }))
+  );
+  assert.deepEqual(reserved.map(reply => reply.status).sort(), [200, 200, 429]);
+  const settled = await quota('settle', { chatId: 'md-worker-chat-1', reserved: 900_000, used: 10 });
+  assert.deepEqual(settled, { status: 200, body: { granted: true } });
   assert.equal((await quota('turn', { chatId: 'md-worker-chat-2' })).status, 200);
   const daily = await quota('turn', { chatId: 'md-worker-chat-2' });
   assert.equal(daily.status, 429);
@@ -156,16 +169,21 @@ async function checkQuota() {
   console.log('workerd 里的计数：会话上限与全站当天上限生效，并发不超额');
 }
 
-/** 新开会话按来源限频；续签已有会话单独计数。 */
+/**
+ * 新开会话按来源限频；续签已有会话单独计数。
+ *
+ * 要在用完当天轮数之前跑，否则被拒的原因会是当天额度。这里自己开满再多开一个，前面的步骤跨过整点也不影响。
+ */
 async function checkSessionRate() {
-  const renewal = await fetch(`${origin}/api/agent/session`, sessionPost('md-worker-chat-1'));
-  assert.equal(renewal.status, 200);
-  const refused = await fetch(`${origin}/api/agent/session`, sessionPost('md-worker-chat-4'));
+  const replies = [];
+  for (let index = 0; index < 5; index++)
+    replies.push(await fetch(`${origin}/api/agent/session`, sessionPost(`md-worker-rate-${index}`)));
+  const refused = replies.at(-1);
   assert.equal(refused.status, 429);
   assert.ok(Number(refused.headers.get('retry-after')) > 0);
-  const body = await refused.json();
-  assert.ok(['new-sessions', 'daily-turns'].includes(body.reason), body.reason);
-  console.log(`超额的新会话返回 429（${body.reason}），续签照常`);
+  assert.equal((await refused.json()).reason, 'new-sessions');
+  assert.equal((await fetch(`${origin}/api/agent/session`, sessionPost('md-worker-chat-1'))).status, 200);
+  console.log('同一来源新开会话超过次数返回 429（new-sessions），续签照常');
 }
 
 let browser;
@@ -175,6 +193,7 @@ try {
   for (const [path, init, status] of [
     ['/health', {}, 200],
     ['/api/agent/session', sessionPost('not-a-chat'), 400],
+    ['/api/agent/session', sessionPost(`md-${'a'.repeat(1_000_000)}`), 400],
     ['/api/ai/model/generate', { method: 'POST', body: '{"prompt":"test"}' }, 404],
     ['/api/model-designer/sql/execute', { method: 'POST', body: '{}' }, 404]
   ]) {
@@ -233,11 +252,12 @@ try {
   console.log('开发代理放行同源请求，拒绝跨站请求');
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ locale: 'zh-CN' });
+  // 首屏渲染吃 CPU：降速 20 倍时要 7～9 秒才点得到按钮，机器忙时超过默认的 30 秒；真的卡死仍会超时失败。
+  page.setDefaultTimeout(BUSY_TIMEOUT);
   await page.goto(`${origin}/model-designer/canvas`);
   await page.getByTestId('toolbar-ai').click();
   const input = page.getByTestId('ai-drawer').locator('textarea');
-  await input.waitFor({ timeout: 30000 });
-  assert.equal(await input.isEnabled(), true, 'AI 面板不需要登录就能输入');
+  await expect(input, 'AI 面板不需要登录就能输入').toBeEnabled({ timeout: BUSY_TIMEOUT });
   assert.equal(await page.getByRole('link', { name: '登录' }).count(), 0, '界面上不再有登录入口');
   const sessionResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/agent/session');
   await input.fill('设计一个博客系统');
@@ -247,15 +267,15 @@ try {
   assert.match(response.request().postDataJSON().chatId, /^md-[A-Za-z0-9_-]+$/);
   console.log('真实浏览器无需登录发送第一条消息，Worker 为会话签发令牌');
 
-  await checkQuota();
   await checkSessionRate();
+  await checkQuota();
   // 上一轮指向连不上的实例，结束得早晚不定；刷新后直接是空闲的新对话。
   await page.reload();
   await page.getByTestId('toolbar-ai').click();
   await input.fill('再设计一个订单系统');
   await input.press('Enter');
   const alert = page.getByTestId('ai-drawer').getByRole('alert');
-  await alert.filter({ hasText: '全站今天的 AI 回复次数已经用完' }).waitFor({ timeout: 30000 });
+  await alert.filter({ hasText: '全站今天的 AI 回复次数已经用完' }).waitFor();
   console.log('真实浏览器经真实会话传输收到 429，面板用中文说明原因与恢复时间');
 } finally {
   await browser?.close();

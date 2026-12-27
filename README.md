@@ -4,7 +4,7 @@
 
 这是一个产品根目录：三个运行时 Nx 应用、一个浏览器 E2E 测试项目和一个产品私有包共同组成同一个产品，按[应用级需求与项目治理办法](requirements/application-governance.md)管理。产品需求、决策与验收台账见 [requirements](requirements/README.md)，目录边界与依赖规则见 [AGENTS.md](AGENTS.md)。
 
-> **目前没有登录。** 任何能访问 Worker 的人都可以申请会话、花你的模型与算力费用；只有[用量限额](#用量限额)限住速度和总量，分不出是谁，几个来源就能把全站当天的额度用完。限额也管不住持会话令牌直接改实例运行配置的人。部署到公网之前先想清楚这一点，见 [D-12](requirements/decisions.md#d-12去掉登录api-暂不限制)与 [D-17](requirements/decisions.md#d-17登录之前先限流与配额)。
+> **目前没有登录。** 任何能访问 Worker 的人都可以申请会话、花你的模型与算力费用；只有[用量限额](#用量限额)限住速度和总量，分不出是谁。单个来源默认最多用掉全站当天额度的 20%，换着地址来的人仍能把全站的用完。持会话令牌的人能不能直接改实例运行配置、绕过限额，官方文档说法不一，还没有核实。部署到公网之前先想清楚这一点，见 [D-12](requirements/decisions.md#d-12去掉登录api-暂不限制)与 [D-17](requirements/decisions.md#d-17登录之前先限流与配额)。
 
 ## 结构
 
@@ -25,11 +25,12 @@ Worker 接口：
 | ------------------------- | ----------------------------------------------------------- | --------------------------- |
 | `GET /api/agent/config`   | 智能体是否可用、实例地址、任务 ID                           | `{ enabled, apiUrl, task }` |
 | `POST /api/agent/session` | 为 `chatId`（`md-<会话 ID>`）创建或刷新会话令牌，不需要登录 | `{ publicAccessToken }`     |
-| `POST /api/quota/turn`    | 智能体开始一轮前记账（`QUOTA_SECRET`）                      | `{}`                        |
-| `POST /api/quota/usage`   | 智能体上报一次模型调用的 token（`QUOTA_SECRET`）            | `{ limit }`                 |
+| `POST /api/quota/turn`    | 智能体开始一轮前记账（`QUOTA_SECRET`）                      | `{ granted: true }`         |
+| `POST /api/quota/reserve` | 智能体调用模型前预扣估算的 token（`QUOTA_SECRET`）          | `{ granted: true }`         |
+| `POST /api/quota/settle`  | 智能体把预扣的换成真实用量（`QUOTA_SECRET`）                | `{ granted: true }`         |
 | `GET /health`             | Worker 健康检查                                             | `{ "ok": true }`            |
 
-`POST /api/agent/session` 的请求体是 `{ "chatId": "md-…" }`，只校验格式（`md-` 开头的字母、数字、`_`、`-`），不判定归属：缺失或非法返回 400，超过限额返回 429，实例报告会话已关闭返回 409，未配置或配置错误返回 503，实例不可达返回 502，方法不对返回 405。其他 `/api/*` 返回 404。429 的响应体是 `{ "type": "limit", "reason", "resetAt", "message", "status": 429 }`，`resetAt` 为 `null` 表示不会自动恢复，否则同时带 `retry-after`。
+`POST /api/agent/session` 的请求体是 `{ "chatId": "md-…" }`，只校验格式（`md-` 加最多 64 个字母、数字、`_`、`-`），不判定归属：缺失或非法返回 400，超过限额返回 429，实例报告会话已关闭返回 409，未配置或配置错误返回 503，实例不可达返回 502，方法不对返回 405。其他 `/api/*` 返回 404。429 的响应体是 `{ "type": "limit", "reason", "resetAt", "message", "status": 429 }`，`resetAt` 为 `null` 表示不会自动恢复，否则同时带 `retry-after`。
 
 浏览器拿到会话令牌后，用 `@trigger.dev/sdk/chat` 的 `TriggerChatTransport` 直接连实例的会话流；写入接口检查同源（跨站的浏览器写请求返回 403），令牌只能读写该会话。未配置 Trigger.dev 时，设计器禁用 AI 入口并说明原因。公网上的 Worker 配了开发环境密钥（`tr_dev_`）时，`/api/agent/config` 与 `/api/agent/session` 返回 503，见[部署](#部署)。迁移前的本地 AI 会话只读展示。
 
@@ -37,7 +38,7 @@ Worker 接口：
 
 - [model-designer.md](apps/agent/src/model-designer.md)：frontmatter 声明名称、默认模型（`deepseek:deepseek-flash`）与工具清单，正文是系统提示词。清单里有未注册的工具时启动即失败。
 - [tools/](apps/agent/src/tools/index.ts)：一工具一文件。工具只收名称、不收 UUID；新对象的 ID 由工具生成，`link_entities` 一次创建两端关系，删除实体时清理指向它的关系。修改成功后再校验整个模型，把这次修改带来的新问题附在结果末尾，模型当场修，收尾不再单独调用 `validate_model`。
-- [quota.ts](apps/agent/src/quota.ts)：每一轮开始前、每次模型调用后向 Worker 记账，超限时不调用模型，见[用量限额](#用量限额)。
+- [quota.ts](apps/agent/src/quota.ts)：每一轮开始前、每次模型调用前后向 Worker 记账，额度不够时不调用模型，见[用量限额](#用量限额)。
 - [chat.ts](apps/agent/src/chat.ts)：每轮用浏览器快照新建草稿并绑定工具，在最新用户消息之前注入 `<model_state>`、`<since_your_last_turn>` 与 `<selected_entities>` 回读块；模型里用户填的文字按数据转义，见 [D-16](requirements/decisions.md#d-16选中的实体按-id-发送模型文字按数据处理)。每轮结束后 run 热机 5 分钟（Worker 建会话触发的预热 run 只热机 30 秒）；面板按发生顺序展示模型的 reasoning 片段，生成时展开、结束后可折叠；模型调用经 `@ai-sdk/otel` 记成 run trace 里的 span。取舍见 [D-13](requirements/decisions.md#d-13对话提速的取舍)。
 - 模型：`AGENT_MODEL` 覆盖默认模型，支持 `deepseek:<model>`（`DEEPSEEK_API_KEY`，可选 `DEEPSEEK_BASE_URL`）与 `anthropic:<model>`（`ANTHROPIC_API_KEY`，可选 `ANTHROPIC_BASE_URL`）。
 
@@ -190,7 +191,7 @@ pnpm --dir apps/agent exec trigger runs list --profile default --project-ref "$T
 
 ### 用量限额
 
-限额都有默认值，要改时写在 `apps/api/wrangler.jsonc` 的 `vars` 里（本地写 `.dev.vars`）。值必须是正整数，配错时 `/api/agent/*` 与 `/api/quota/*` 返回 503 并指出变量名，AI 停用，不按默认值放行。
+限额都有默认值，要改时写在 `apps/api/wrangler.jsonc` 的 `vars` 里（本地写 `.dev.vars`）。值必须是正整数（百分比不超过 100），配错时 `/api/agent/*` 与 `/api/quota/*` 返回 503 并指出变量名，AI 停用，不按默认值放行。
 
 | Worker 变量                        | 默认值   | 含义                               |
 | ---------------------------------- | -------- | ---------------------------------- |
@@ -201,8 +202,9 @@ pnpm --dir apps/agent exec trigger runs list --profile default --project-ref "$T
 | `LIMIT_DAILY_SESSIONS`             | 200      | 全站每天新开的会话                 |
 | `LIMIT_DAILY_TURNS`                | 1000     | 全站每天的轮数                     |
 | `LIMIT_DAILY_TOKENS`               | 10000000 | 全站每天的 token                   |
+| `LIMIT_SOURCE_DAILY_PERCENT`       | 20       | 每个来源最多占全站每天各项的百分比 |
 
-全站额度按 UTC 自然日计，北京时间 08:00 恢复。智能体环境变量 `QUOTA_URL`（Worker 地址）与 `QUOTA_SECRET` 缺一项、或连不上 Worker 时，AI 不回复。计数在 Durable Object 里，首次 `wrangler deploy` 按 `wrangler.jsonc` 的 `migrations` 创建。
+全站额度与来源份额按 UTC 自然日计，北京时间 08:00 恢复。token 在调用模型前按提示词估算预扣，返回用量后换成真实数字；中途停止的调用不退预扣，已经生成的输出也按估算补记。智能体环境变量 `QUOTA_URL`（Worker 地址）与 `QUOTA_SECRET` 缺一项、或连不上 Worker 时，AI 不回复。计数在 Durable Object 里，首次 `wrangler deploy` 按 `wrangler.jsonc` 的 `migrations` 创建。
 
 第一次上线限额时按这个顺序：Worker 写好 secret 并部署，再配实例环境变量，最后部署智能体。取舍与限额管不到的地方见 [D-17](requirements/decisions.md#d-17登录之前先限流与配额)。
 

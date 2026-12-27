@@ -2,7 +2,8 @@ import type { LimitNotice, LimitReason } from '@aiao-model-design/model-ops';
 
 export const NO_STORE = { 'cache-control': 'no-store' };
 
-const CHAT_ID_PATTERN = /^md-[A-Za-z0-9_-]+$/;
+/** 限长是因为 `chatId` 会写进计数存储，谁都能带任意内容来申请；正常的是 `md-` 加 UUID。 */
+const CHAT_ID_PATTERN = /^md-[A-Za-z0-9_-]{1,64}$/;
 
 export function failure(type: string, message: string, status: number): Response {
   return Response.json({ type, message, status }, { status, headers: NO_STORE });
@@ -16,6 +17,7 @@ const LIMIT_MESSAGES: Record<LimitReason, string> = {
   'daily-sessions': 'The daily session quota of this site is used up',
   'daily-turns': 'The daily turn quota of this site is used up',
   'daily-tokens': 'The daily token quota of this site is used up',
+  'source-daily': 'This address used up its share of the daily quota',
   'unknown-session': 'This conversation was not opened through this site'
 };
 

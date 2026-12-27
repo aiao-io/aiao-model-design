@@ -23,16 +23,16 @@ capabilities: []
 
 ### In Scope
 
-- Worker：按来源限制新开会话与续签令牌的频率；Durable Object 记账；智能体用的 `/api/quota/*`。
-- 智能体：每一轮开始前、每次模型调用后记账，超限不调用模型。
-- web：按原因用中文说明为什么不能用、什么时候恢复。
+- Worker：按来源限制新开会话与续签令牌的频率，以及它当天最多占全站额度的比例；Durable Object 记账；智能体用的 `/api/quota/*`。
+- 智能体：每一轮开始前记一轮，每次调用模型前预扣估算的 token、之后按真实用量校正，额度不够不调用模型。
+- web：按原因用中文说明为什么不能用、什么时候恢复；到时间后重试，发出的是原来那条消息。
 - 限额可配置，配错时停用 AI 并指出变量名。
 
 ### Out of Scope
 
 - 登录、按用户记账、会话归属。
 - 静态资源与洪水请求的防护（Cloudflare 平台层规则）。
-- 阻止持会话令牌的一方改写实例上的运行配置：Worker 与智能体都管不到，先按 #9 核实。
+- 阻止持会话令牌的一方改写实例上的运行配置：能不能改还没核实（#9），能的话 Worker 与智能体都管不到。
 
 ## 验收标准
 
@@ -47,18 +47,23 @@ capabilities: []
 | 7   | wrangler 本地运行时            | 并发记账                   | 不超过上限                                                                      | ✅   |
 | 8   | 部署到 Cloudflare 与真实实例   | 发消息直到超限             | 来源地址、Durable Object 迁移、智能体记账与面板提示和离线结论一致（真实环境）   | ⬜   |
 | 9   | 真实实例，只有浏览器拿到的令牌 | 改写会话的运行配置后发消息 | 确认能否改机器规格、锁到旧版本；能绕过时定处理办法（真实环境）                  | ⬜   |
+| 10  | 默认限额，只有一个来源在用     | 开多个会话，尽量用         | 到全站当天额度的 20% 被拒，单独说明原因；别的来源照常使用                       | ✅   |
+| 11  | 模型还没返回用量               | 点停止，再发送，反复多次   | 预扣的 token 不退，已经生成的输出按估算补记；剩下的额度放不下时不再调用模型     | ✅   |
+| 12  | 申请会话或续签令牌时被拒       | 恢复后点重试               | 发出的是原来那条消息或回答，不是让上一个问题重答                                | ✅   |
+| 13  | 任何人                         | 用超长的 `chatId` 申请会话 | 返回 400，不写入计数存储                                                        | ✅   |
 
-验收证据：#1、#2、#6 见 `apps/api/src/agent-session.spec.ts`；#1、#4 见 `apps/api/src/quota.spec.ts`；#3、#6 见 `apps/agent/src/chat.spec.ts` 的「用量限额」；#5 见面板单测、`apps/web-e2e/src/ai-panel.spec.ts` 与 `apps/api/scripts/test-worker.mjs`（真实浏览器经会话传输收到 429）；#7 见 `test-worker`。
+验收证据：#1、#2、#6 见 `apps/api/src/agent-session.spec.ts`；#1、#4 见 `apps/api/src/quota.spec.ts`；#3、#6 见 `apps/agent/src/chat.spec.ts` 的「用量限额」；#5 见面板单测、`apps/web-e2e/src/ai-panel.spec.ts` 与 `apps/api/scripts/test-worker.mjs`（真实浏览器经会话传输收到 429）；#7 见 `test-worker`；#10 见 `quota.spec.ts` 的「每个来源的当天份额」；#11 见 `chat.spec.ts` 的「用量限额」与 `quota.spec.ts` 的「调用模型前预扣 token」；#12 见 `agent-conversation.service.spec.ts` 的「没送到实例的发送」（真实的浏览器传输，实例用假接口顶替）；#13 见 `agent-session.spec.ts`、`router.spec.ts` 与 `test-worker`。
 
 ## 技术笔记
 
-账本是纯逻辑 `QuotaLedger`，全部同步；`QuotaStore` 只把调用转给它。智能体在模型外套一层中间件记账，一轮里的每一步都经过。超限原因在会话流里只能是一段错误文本，编码与解码在 `packages/model-ops/src/limits.ts`。
+账本是纯逻辑 `QuotaLedger`，全部同步；`QuotaStore` 只把调用转给它。智能体在模型外套一层中间件记账，一轮里的每一步都经过；先预扣再调用，是因为中途停止的调用拿不到用量。超限原因在会话流里只能是一段错误文本，编码与解码在 `packages/model-ops/src/limits.ts`。
 
 ## 实现文件
 
 - `apps/api/src/quota.ts`、`quota-store.ts`、`quota-api.ts`、`quota-setup.ts`、`client-address.ts` — 账本、Durable Object、记账接口、配置与来源。
 - `apps/agent/src/quota.ts` — 记账客户端与模型中间件。
 - `apps/web/src/app/model-designer/components/ai/` — 超限提示。
+- `apps/web/src/app/model-designer/services/agent-conversation.service.ts` — 没送到的消息重试时重发。
 - `scripts/dev/local-quota.mjs` — `nx dev` 的额度密钥。
 
 ## References

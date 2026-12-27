@@ -17,7 +17,11 @@ export class QuotaStore extends DurableObject {
     return this.#ledger.startTurn(chatId, limits, Date.now());
   }
 
-  recordUsage(chatId: string, tokens: number, limits: QuotaLimits) {
-    return this.#ledger.recordUsage(chatId, tokens, limits, Date.now());
+  reserveTokens(chatId: string, tokens: number, limits: QuotaLimits) {
+    return this.#ledger.reserveTokens(chatId, tokens, limits, Date.now());
+  }
+
+  settleTokens(chatId: string, reserved: number, used: number) {
+    return this.#ledger.settleTokens(chatId, reserved, used, Date.now());
   }
 }

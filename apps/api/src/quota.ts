@@ -9,6 +9,7 @@ export interface LimitVariables {
   LIMIT_DAILY_SESSIONS?: string;
   LIMIT_DAILY_TURNS?: string;
   LIMIT_DAILY_TOKENS?: string;
+  LIMIT_SOURCE_DAILY_PERCENT?: string;
 }
 
 export interface QuotaLimits {
@@ -19,6 +20,8 @@ export interface QuotaLimits {
   dailySessions: number;
   dailyTurns: number;
   dailyTokens: number;
+  /** 单个来源最多占全站当天各项额度的百分之几 */
+  sourceDailyPercent: number;
 }
 
 const DEFAULTS: Record<keyof LimitVariables, [keyof QuotaLimits, number]> = {
@@ -28,7 +31,8 @@ const DEFAULTS: Record<keyof LimitVariables, [keyof QuotaLimits, number]> = {
   LIMIT_SESSION_TOKENS: ['sessionTokens', 2_000_000],
   LIMIT_DAILY_SESSIONS: ['dailySessions', 200],
   LIMIT_DAILY_TURNS: ['dailyTurns', 1000],
-  LIMIT_DAILY_TOKENS: ['dailyTokens', 10_000_000]
+  LIMIT_DAILY_TOKENS: ['dailyTokens', 10_000_000],
+  LIMIT_SOURCE_DAILY_PERCENT: ['sourceDailyPercent', 20]
 };
 
 function positiveInteger(name: string, value: string): number {
@@ -44,7 +48,9 @@ export function quotaLimits(env: LimitVariables): QuotaLimits {
     const value = env[name as keyof LimitVariables];
     return [key, value === undefined ? standard : positiveInteger(name, value)];
   });
-  return Object.fromEntries(entries) as unknown as QuotaLimits;
+  const limits = Object.fromEntries(entries) as unknown as QuotaLimits;
+  if (limits.sourceDailyPercent > 100) throw new Error('LIMIT_SOURCE_DAILY_PERCENT must not exceed 100');
+  return limits;
 }
 
 /** Durable Object 的同步 KV（`ctx.storage.kv`）里用到的部分。 */
@@ -59,7 +65,8 @@ export interface QuotaStorage {
 export interface QuotaService {
   admitSession(client: string, chatId: string, limits: QuotaLimits): Promise<LimitNotice | null>;
   startTurn(chatId: string, limits: QuotaLimits): Promise<LimitNotice | null>;
-  recordUsage(chatId: string, tokens: number, limits: QuotaLimits): Promise<LimitNotice | null>;
+  reserveTokens(chatId: string, tokens: number, limits: QuotaLimits): Promise<LimitNotice | null>;
+  settleTokens(chatId: string, reserved: number, used: number): Promise<LimitNotice | null>;
 }
 
 export interface QuotaNamespace {
@@ -71,8 +78,23 @@ interface Usage {
   tokens: number;
 }
 
+/** 一天的计数：全站一份，每个来源一份。 */
 interface Day extends Usage {
   sessions: number;
+}
+
+interface Session extends Usage {
+  /** 开这个会话的来源；从别处续签也不变，用量都算在它当天的份额里 */
+  source: string;
+  /** 最后一次使用的日期（UTC） */
+  usedOn: string;
+}
+
+/** 一个会话记账时涉及的三份计数。 */
+interface Account {
+  session: Session;
+  source: Day;
+  site: Day;
 }
 
 interface Window {
@@ -84,21 +106,38 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const dayKey = (now: number) => `day:${new Date(now).toISOString().slice(0, 10)}`;
+/** 会话多少天没用就删掉记录：里面有来源地址，不长期留着。 */
+const SESSION_RETENTION = 30 * DAY;
 
-/** 全站额度按 UTC 自然日计。 */
-function daily(reason: LimitReason, now: number): LimitNotice {
-  return { reason, resetAt: new Date((Math.floor(now / DAY) + 1) * DAY).toISOString() };
+const UNKNOWN_SESSION: LimitNotice = { reason: 'unknown-session', resetAt: null };
+
+const dateOf = (time: number) => new Date(time).toISOString().slice(0, 10);
+const sessionKey = (chatId: string) => `session:${chatId}`;
+/** 不带来源的是全站的计数。 */
+const dayKey = (now: number, source?: string) => `day:${dateOf(now)}${source ? `:${source}` : ''}`;
+
+const exceeds = (used: number, need: number, limit: number) => need > 0 && used + need > limit;
+
+function sessionRefusal(session: Session, need: Usage, limits: QuotaLimits): LimitNotice | null {
+  if (exceeds(session.turns, need.turns, limits.sessionTurns)) return { reason: 'session-turns', resetAt: null };
+  if (exceeds(session.tokens, need.tokens, limits.sessionTokens)) return { reason: 'session-tokens', resetAt: null };
+  return null;
 }
 
-function dailySpent(day: Day, limits: QuotaLimits, now: number): LimitNotice | null {
-  if (day.turns >= limits.dailyTurns) return daily('daily-turns', now);
-  return day.tokens >= limits.dailyTokens ? daily('daily-tokens', now) : null;
+/** 一份当天计数的哪一项放不下；`percent` 是这份计数占全站上限的百分比。 */
+function dayExceeded(day: Day, need: Day, limits: QuotaLimits, percent: number): LimitReason | null {
+  const share = (limit: number) => Math.ceil((limit * percent) / 100);
+  if (exceeds(day.sessions, need.sessions, share(limits.dailySessions))) return 'daily-sessions';
+  if (exceeds(day.turns, need.turns, share(limits.dailyTurns))) return 'daily-turns';
+  return exceeds(day.tokens, need.tokens, share(limits.dailyTokens)) ? 'daily-tokens' : null;
 }
 
-function sessionSpent(session: Usage, limits: QuotaLimits): LimitNotice | null {
-  if (session.turns >= limits.sessionTurns) return { reason: 'session-turns', resetAt: null };
-  return session.tokens >= limits.sessionTokens ? { reason: 'session-tokens', resetAt: null } : null;
+/** 全站与来源当天的额度放不放得下；按 UTC 自然日计。 */
+function dailyRefusal(site: Day, source: Day, need: Day, limits: QuotaLimits, now: number): LimitNotice | null {
+  const reason =
+    dayExceeded(site, need, limits, 100) ??
+    (dayExceeded(source, need, limits, limits.sourceDailyPercent) && 'source-daily');
+  return reason && { reason, resetAt: new Date((Math.floor(now / DAY) + 1) * DAY).toISOString() };
 }
 
 /**
@@ -114,63 +153,93 @@ export class QuotaLedger {
     this.#storage = storage;
   }
 
-  /** 申请会话令牌。已登记的会话算续签，只限频率；新会话还要占全站当天的名额。 */
+  /** 申请会话令牌。已登记的会话算续签，只限频率；新会话还要占全站与来源当天的名额。 */
   admitSession(client: string, chatId: string, limits: QuotaLimits, now: number): LimitNotice | null {
-    const day = this.#today(now);
-    const key = `session:${chatId}`;
-    if (this.#storage.get(key)) {
+    const site = this.#today(now);
+    if (this.#storage.get(sessionKey(chatId))) {
       return this.#hit(`rate:refresh:${client}`, limits.tokenRefreshesPerMinute, MINUTE, 'token-refresh', now);
     }
-    if (day.sessions >= limits.dailySessions) return daily('daily-sessions', now);
+    const source = this.#dayOf(now, client);
     const refused =
-      dailySpent(day, limits, now) ??
+      dailyRefusal(site, source, { sessions: 1, turns: 1, tokens: 1 }, limits, now) ??
       this.#hit(`rate:new:${client}`, limits.newSessionsPerHour, HOUR, 'new-sessions', now);
     if (refused) return refused;
-    this.#storage.put(key, { turns: 0, tokens: 0 } satisfies Usage);
-    this.#storage.put(dayKey(now), { ...day, sessions: day.sessions + 1 });
+    const session: Session = { source: client, usedOn: dateOf(now), turns: 0, tokens: 0 };
+    this.#storage.put(sessionKey(chatId), session);
+    this.#storage.put(dayKey(now), { ...site, sessions: site.sessions + 1 });
+    this.#storage.put(dayKey(now, client), { ...source, sessions: source.sessions + 1 });
     return null;
   }
 
   /** 智能体开始一轮之前调用；放行时立即记一轮。 */
   startTurn(chatId: string, limits: QuotaLimits, now: number): LimitNotice | null {
-    const day = this.#today(now);
-    const key = `session:${chatId}`;
-    const session = this.#storage.get<Usage>(key);
-    if (!session) return { reason: 'unknown-session', resetAt: null };
-    const refused = sessionSpent(session, limits) ?? dailySpent(day, limits, now);
-    if (refused) return refused;
-    this.#storage.put(key, { ...session, turns: session.turns + 1 });
-    this.#storage.put(dayKey(now), { ...day, turns: day.turns + 1 });
+    return this.#take(chatId, { turns: 1, tokens: 0 }, limits, now);
+  }
+
+  /** 调用模型之前按估算预扣；剩下的放不下就拒绝，不占额度。中途停止或报错的调用不再校正，预扣一直算数。 */
+  reserveTokens(chatId: string, tokens: number, limits: QuotaLimits, now: number): LimitNotice | null {
+    return this.#take(chatId, { turns: 0, tokens }, limits, now);
+  }
+
+  /** 模型返回用量后，把预扣的换成真实用量。钱已经花了，超出上限也照记，下一次预扣再拒绝。 */
+  settleTokens(chatId: string, reserved: number, used: number, now: number): LimitNotice | null {
+    const account = this.#account(chatId, now);
+    if (!account) return UNKNOWN_SESSION;
+    this.#charge(chatId, account, { turns: 0, tokens: used - reserved }, now);
     return null;
   }
 
-  /** 每次模型调用之后记下 token；返回值说明这一轮还能不能再调用模型。轮数在开始时已经查过。 */
-  recordUsage(chatId: string, tokens: number, limits: QuotaLimits, now: number): LimitNotice | null {
-    const day = this.#today(now);
-    const total = { ...day, tokens: day.tokens + tokens };
-    this.#storage.put(dayKey(now), total);
-    const spentToday = total.tokens >= limits.dailyTokens ? daily('daily-tokens', now) : null;
-    const key = `session:${chatId}`;
-    const session = this.#storage.get<Usage>(key);
-    if (!session) return spentToday;
-    const used = session.tokens + tokens;
-    this.#storage.put(key, { ...session, tokens: used });
-    return used >= limits.sessionTokens ? { reason: 'session-tokens', resetAt: null } : spentToday;
+  /** 放得下才记账；开始一轮时 token 一个不剩也算放不下。 */
+  #take(chatId: string, change: Usage, limits: QuotaLimits, now: number): LimitNotice | null {
+    const account = this.#account(chatId, now);
+    if (!account) return UNKNOWN_SESSION;
+    const need = { sessions: 0, turns: change.turns, tokens: Math.max(1, change.tokens) };
+    const refused =
+      sessionRefusal(account.session, need, limits) ?? dailyRefusal(account.site, account.source, need, limits, now);
+    if (!refused) this.#charge(chatId, account, change, now);
+    return refused;
   }
 
-  /** 当天的全站计数；换日时顺带清掉旧的计数与过期的限频记录。 */
+  #account(chatId: string, now: number): Account | null {
+    const site = this.#today(now);
+    const session = this.#storage.get<Session>(sessionKey(chatId));
+    return session ? { session, site, source: this.#dayOf(now, session.source) } : null;
+  }
+
+  #charge(chatId: string, { session, source, site }: Account, change: Usage, now: number): void {
+    // 预扣与校正可能隔着零点，新一天里没有那笔预扣，不能减成负数。
+    const add = <T extends Usage>(used: T): T => ({
+      ...used,
+      turns: used.turns + change.turns,
+      tokens: Math.max(0, used.tokens + change.tokens)
+    });
+    this.#storage.put(sessionKey(chatId), { ...add(session), usedOn: dateOf(now) });
+    this.#storage.put(dayKey(now), add(site));
+    this.#storage.put(dayKey(now, session.source), add(source));
+  }
+
+  #dayOf(now: number, source?: string): Day {
+    return this.#storage.get<Day>(dayKey(now, source)) ?? { sessions: 0, turns: 0, tokens: 0 };
+  }
+
+  /** 当天的全站计数；每天第一次取时顺带清理过期的记录。 */
   #today(now: number): Day {
-    const key = dayKey(now);
-    const existing = this.#storage.get<Day>(key);
+    const existing = this.#storage.get<Day>(dayKey(now));
     if (existing) return existing;
-    const expiredDays = [...this.#storage.list({ prefix: 'day:' })].map(([name]) => name);
-    const expiredRates = [...this.#storage.list({ prefix: 'rate:' })]
-      .filter(([, value]) => (value as Window).resetAt <= now)
-      .map(([name]) => name);
-    for (const name of [...expiredDays, ...expiredRates]) this.#storage.delete(name);
-    const day = { sessions: 0, turns: 0, tokens: 0 };
-    this.#storage.put(key, day);
+    this.#clean(now);
+    const day = this.#dayOf(now);
+    this.#storage.put(dayKey(now), day);
     return day;
+  }
+
+  #clean(now: number): void {
+    const oldest = dateOf(now - SESSION_RETENTION);
+    const expired = [
+      ...this.#storage.list({ prefix: 'day:' }),
+      ...[...this.#storage.list({ prefix: 'rate:' })].filter(([, value]) => (value as Window).resetAt <= now),
+      ...[...this.#storage.list({ prefix: 'session:' })].filter(([, value]) => (value as Session).usedOn < oldest)
+    ];
+    for (const [name] of expired) this.#storage.delete(name);
   }
 
   /** 固定窗口限频。 */

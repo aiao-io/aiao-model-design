@@ -18,7 +18,8 @@ export function memoryQuota(now: () => number = Date.now): QuotaNamespace {
     getByName: () => ({
       admitSession: async (client, chatId, limits) => ledger.admitSession(client, chatId, limits, now()),
       startTurn: async (chatId, limits) => ledger.startTurn(chatId, limits, now()),
-      recordUsage: async (chatId, tokens, limits) => ledger.recordUsage(chatId, tokens, limits, now())
+      reserveTokens: async (chatId, tokens, limits) => ledger.reserveTokens(chatId, tokens, limits, now()),
+      settleTokens: async (chatId, reserved, used) => ledger.settleTokens(chatId, reserved, used, now())
     })
   };
 }

@@ -307,7 +307,7 @@ describe('AiChatPanelComponent 超限提示', () => {
     expect(new Set(LIMIT_REASONS.map(reason => ai.limits[reason])).size).toBe(LIMIT_REASONS.length);
   });
 
-  it.each(['daily-turns', 'new-sessions'] as const)('%s 到时间能恢复，保留重试', reason => {
+  it.each(['daily-turns', 'source-daily', 'new-sessions'] as const)('%s 到时间能恢复，保留重试', reason => {
     expect(retryShown(render({ messages, turnError: encodeLimit({ reason, resetAt }) }).host)).toBe(true);
   });
 

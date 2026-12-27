@@ -174,7 +174,8 @@ describe('startAgentSession', () => {
     ['缺少 chatId', {}, 400],
     ['chatId 含非法字符', { chatId: 'md-0b5f2c8a/a' }, 400],
     ['chatId 没有前缀', { chatId: '0b5f2c8a-1d2e-4f3a-9b8c-7d6e5f4a3b2c' }, 400],
-    ['chatId 只有前缀', { chatId: 'md-' }, 400]
+    ['chatId 只有前缀', { chatId: 'md-' }, 400],
+    ['chatId 过长', { chatId: `md-${'a'.repeat(65)}` }, 400]
   ])('%s时返回 %s 且不调用实例', async (_name, body, status) => {
     expect((await startAgentSession(sessionRequest(body), env)).status).toBe(status);
     expect(upstream).not.toHaveBeenCalled();

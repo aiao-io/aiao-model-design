@@ -60,7 +60,7 @@ export const modelDesignerAgent = chat.withClientData({ schema: agentClientData 
   tools: ({ clientData }) => turnTools(clientData),
   prepareMessages: ({ messages, clientData, reason }) =>
     reason === 'run' ? injectBeforeLastUser(messages, readbackBlock(requireClientData(clientData))) : messages,
-  /** 调用模型的唯一入口；限额在这里执行，浏览器绕不过去（D-17）。 */
+  /** 调用模型的唯一入口，限额在这里执行。例外：会话若能被锁到没有限额的旧版本，就走不到这里，还没核实（D-17）。 */
   run: async ({ messages, tools, signal, streamText }) => {
     const quota = quotaClient(locals.getOrThrow(sessionIdKey), process.env);
     await quota.startTurn();

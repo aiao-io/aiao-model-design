@@ -270,6 +270,7 @@ export const ZH_TRANSLATIONS: ModelDesignerTranslations = {
       'daily-sessions': '全站今天能新开的 AI 对话已经用完，{time} 恢复。模型和对话记录都还在。',
       'daily-turns': '全站今天的 AI 回复次数已经用完，{time} 恢复。模型和对话记录都还在。',
       'daily-tokens': '全站今天的 AI 用量额度已经用完，{time} 恢复。模型和对话记录都还在。',
+      'source-daily': '你所在的网络今天的 AI 用量已经用完，{time} 恢复。模型和对话记录都还在。',
       'unknown-session': '这个对话需要重新开始，请点上方的「新对话」继续。模型和对话记录都还在。'
     },
     dateLocale: 'zh-CN',

@@ -43,8 +43,10 @@ export const AGENT_TRANSPORT_FACTORY = new InjectionToken<AgentTransportFactory>
 
 /** 传输上观察到的事件。 */
 export interface TransportWatcher {
-  /** 一次发送即将发出，`messages` 已包含本轮的用户消息或回填的工具结果 */
-  sent(messages: UIMessage[]): void;
+  /** 一次发送即将发出，`messages` 已包含本轮的用户消息或回填的工具结果；重答时不带新内容 */
+  sent(messages: UIMessage[], regenerate: boolean): void;
+  /** 实例收下了这次发送；没有走到这里就失败的，智能体没见过它带的内容 */
+  accepted(): void;
   /** 一个工具输出片段经过 */
   toolOutput(toolCallId: string, output: unknown): void;
 }
@@ -68,8 +70,10 @@ function tap(stream: ReadableStream<UIMessageChunk>, watcher: TransportWatcher) 
 export function watchTransport(transport: AgentTransport, watcher: TransportWatcher): AgentTransport {
   return {
     sendMessages: async options => {
-      watcher.sent(options.messages);
-      return tap(await transport.sendMessages(options), watcher);
+      watcher.sent(options.messages, options.trigger === 'regenerate-message');
+      const stream = await transport.sendMessages(options);
+      watcher.accepted();
+      return tap(stream, watcher);
     },
     reconnectToStream: async options => {
       const stream = await transport.reconnectToStream(options);

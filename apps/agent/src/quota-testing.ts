@@ -3,12 +3,12 @@ import { vi } from 'vitest';
 export interface QuotaCall {
   path: string;
   authorization: string | null;
-  body: { chatId: string; tokens?: number };
+  body: { chatId: string; tokens?: number; reserved?: number; used?: number };
 }
 
 type Reply = (call: QuotaCall) => Response | Promise<Response>;
 
-export const allow: Reply = call => Response.json(call.path === '/api/quota/usage' ? { limit: null } : {});
+export const allow: Reply = () => Response.json({ granted: true });
 
 /** 顶替 Worker 的额度接口：记下每次调用，按 `reply` 回答。 */
 export function stubQuota(reply: Reply = allow): QuotaCall[] {

@@ -156,45 +156,50 @@ describe('智能体用的额度接口', () => {
   const bearer = { authorization: 'Bearer quota-secret-0123456789' };
   const open = (config: EdgeEnvironment) => run(post('/api/agent/session', { chatId }), config);
 
+  const quota = (action: string, body: object, config = env) =>
+    run(post(`/api/quota/${action}`, { chatId, ...body }, bearer), config);
+
   it.each([
     ['没有凭据', {}],
     ['密钥不对', { authorization: 'Bearer quota-secret-0000000000' }]
   ])('%s时返回 401，浏览器用不了', async (_name, headers: Record<string, string>) => {
     await open(env);
-    expect((await run(post('/api/quota/turn', { chatId }, headers))).status).toBe(401);
-    expect((await run(post('/api/quota/usage', { chatId, tokens: 1 }, headers))).status).toBe(401);
+    const body = { chatId, tokens: 1, reserved: 1, used: 1 };
+    for (const action of ['turn', 'reserve', 'settle'])
+      expect((await run(post(`/api/quota/${action}`, body, headers))).status).toBe(401);
   });
 
-  it('只接受 POST', async () => {
+  it('只接受 POST，没有的动作返回 404', async () => {
     expect((await run(request('/api/quota/turn'))).status).toBe(405);
+    expect((await quota('usage', { tokens: 1 })).status).toBe(404);
   });
 
   it.each([
-    ['/api/quota/turn', {}],
-    ['/api/quota/usage', { chatId }],
-    ['/api/quota/usage', { chatId, tokens: -1 }],
-    ['/api/quota/usage', { chatId, tokens: 1.5 }],
-    ['/api/quota/usage', { chatId: 'x', tokens: 1 }]
-  ])('%s 收到 %j 返回 400', async (path, body) => {
-    expect((await run(post(path, body, bearer))).status).toBe(400);
+    ['turn', { chatId: 'x' }],
+    ['turn', { chatId: `md-${'a'.repeat(65)}` }],
+    ['reserve', {}],
+    ['reserve', { tokens: -1 }],
+    ['reserve', { tokens: 1.5 }],
+    ['settle', { reserved: 1 }],
+    ['settle', { reserved: '1', used: 1 }]
+  ])('%s 收到 %j 返回 400', async (action, body) => {
+    await open(env);
+    expect((await quota(action, body)).status).toBe(400);
   });
 
-  it('开始一轮与上报用量按会话记账，超限返回 429 与原因', async () => {
+  it('开始一轮、预扣、校正都按会话记账，超限返回 429 与原因', async () => {
     const config = { ...env, LIMIT_SESSION_TURNS: '1', LIMIT_SESSION_TOKENS: '10' };
     await open(config);
-    expect((await run(post('/api/quota/turn', { chatId }, bearer), config)).status).toBe(200);
-    const usage = await run(post('/api/quota/usage', { chatId, tokens: 10 }, bearer), config);
-    expect(await usage.json()).toEqual({ limit: { reason: 'session-tokens', resetAt: null } });
-    const refused = await run(post('/api/quota/turn', { chatId }, bearer), config);
+    const started = await quota('turn', {}, config);
+    expect([started.status, await started.json()]).toEqual([200, { granted: true }]);
+    expect((await quota('reserve', { tokens: 9 }, config)).status).toBe(200);
+    expect((await quota('settle', { reserved: 9, used: 2 }, config)).status).toBe(200);
+    expect((await quota('reserve', { tokens: 8 }, config)).status).toBe(200);
+    const refused = await quota('reserve', { tokens: 1 }, config);
     expect(refused.status).toBe(429);
     expect(refused.headers.get('retry-after')).toBeNull();
-    expect(await refused.json()).toMatchObject({ type: 'limit', reason: 'session-turns', resetAt: null });
-  });
-
-  it('没到上限时用量上报返回空', async () => {
-    await open(env);
-    const usage = await run(post('/api/quota/usage', { chatId, tokens: 10 }, bearer));
-    expect(await usage.json()).toEqual({ limit: null });
+    expect(await refused.json()).toMatchObject({ type: 'limit', reason: 'session-tokens', resetAt: null });
+    expect(await (await quota('turn', {}, config)).json()).toMatchObject({ reason: 'session-turns' });
   });
 
   it('限额配错时返回 503，智能体不能开始', async () => {

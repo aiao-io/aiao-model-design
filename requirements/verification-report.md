@@ -30,13 +30,14 @@
 
 [MODEL-US-006](stories/platform/MODEL-US-006-usage-limits.md)，2026-12-27，Node 26.13.1。没有部署，没有连真实 Trigger.dev 实例或模型。
 
-| AC     | 验证层级                  | 入口                                                                                          | 结论 |
-| ------ | ------------------------- | --------------------------------------------------------------------------------------------- | ---- |
-| #1～4  | 纯逻辑 / 模拟 fetch       | `aiao-model-design-api:test`、`aiao-model-design-agent:test`（`mockChatAgent`）               | 通过 |
-| #5     | 组件单测 / Chromium       | `aiao-model-design-web:test`、`aiao-model-design-web-e2e:e2e`（脚本化智能体）                 | 通过 |
-| #5、#7 | 本地 workerd + 真实浏览器 | `aiao-model-design-api:test-worker`：Durable Object 并发记账、429、面板经真实会话传输显示原因 | 通过 |
-| #6     | 模拟 fetch / Node         | api、agent 测试与 `dev-test`                                                                  | 通过 |
-| #8、#9 | 真实环境                  | 部署后执行                                                                                    | 未做 |
+| AC                   | 验证层级                  | 入口                                                                                          | 结论 |
+| -------------------- | ------------------------- | --------------------------------------------------------------------------------------------- | ---- |
+| #1～4、#10、#11、#13 | 纯逻辑 / 模拟 fetch       | `aiao-model-design-api:test`、`aiao-model-design-agent:test`（`mockChatAgent`）               | 通过 |
+| #5                   | 组件单测 / Chromium       | `aiao-model-design-web:test`、`aiao-model-design-web-e2e:e2e`（脚本化智能体）                 | 通过 |
+| #5、#7               | 本地 workerd + 真实浏览器 | `aiao-model-design-api:test-worker`：Durable Object 并发记账、429、面板经真实会话传输显示原因 | 通过 |
+| #12                  | 服务单测                  | `aiao-model-design-web:test`：真实的 `TriggerChatTransport`，实例用假接口顶替                 | 通过 |
+| #6                   | 模拟 fetch / Node         | api、agent 测试与 `dev-test`                                                                  | 通过 |
+| #8、#9               | 真实环境                  | 部署后执行                                                                                    | 未做 |
 
 本机的 Playwright 1.66.1 缺对应版本的 Chromium（下载没有完成），e2e 与 `test-worker` 用的是相邻版本 1259 的 headless shell。
 
