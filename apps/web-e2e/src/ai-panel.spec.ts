@@ -248,6 +248,8 @@ test.describe('AI 对话面板', () => {
     await expect(panel.getByText('博客模型建好了')).toBeVisible(TURN);
     await turnDone(panel);
     await panel.getByRole('button', { name: '合并' }).click();
+    // 等合并写完再往下走，否则刷新时看到的可能是合并之前的模型
+    await expect(panel.getByRole('status').filter({ hasText: '已把 3 项修改合并进模型' })).toBeVisible();
 
     await send(panel, '额度');
     const alert = panel.getByRole('alert');
