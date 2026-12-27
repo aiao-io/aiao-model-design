@@ -362,6 +362,86 @@ test('浏览器会归一化的主机写法与 URL 里的制表符、换行也查
   );
 });
 
+test('TAB、CR 先当作空白参与主机边界判定：列表符号或单词后面跟 TAB 再接主机', async t => {
+  await expectEachLine(
+    t,
+    [
+      'see\twww.github.com/aiao-io/rxdb/blob/main/a.md',
+      '-\twww.github.com/aiao-io/rxdb/blob/main/a.md',
+      '1.\twww.github.com/aiao-io/rxdb/tree/main',
+      '1\tgithub.com/aiao-io/rxdb/blob/main/a.md',
+      'see\rgithub.com/aiao-io/rxdb/blob/main/a.md',
+      `-\t${RXDB}/pull/1\t-\twww.github.com/aiao-io/rxdb/raw/main/c.png`
+    ],
+    'unpinned'
+  );
+});
+
+test('旧主机 raw.github.com 按 raw.githubusercontent.com 的规则判定', async t => {
+  assert.deepEqual(
+    await rxdbFindings(t, [
+      'https://raw.github.com/aiao-io/rxdb/main/a.md',
+      `https://raw.github.com/aiao-io/rxdb/${REGISTERED}/a.md`,
+      '[x](//RAW.GITHUB.COM/aiao-io/rxdb/refs/heads/main/a.md)'
+    ]),
+    ['5 unpinned', '7 unpinned']
+  );
+});
+
+test('HTML 标签里的原始换行：整份文档去掉标签内换行后补扫，行号取标签开头那一行', async t => {
+  assert.deepEqual(
+    await rxdbFindings(
+      t,
+      [
+        '<a href="https://github.com/aiao-io/rxdb/',
+        'blob/main/c.md">c</a>',
+        '<a href="https://github.com',
+        '/aiao-io/rxdb/blob/main/d.md">d</a>',
+        '<a href="https://git',
+        'hub.com/aiao-io/rxdb/blob/main/e.md">e</a>',
+        '<a href="https://github.com/aiao-io/',
+        'rxdb/blob/main/c.md">c</a>',
+        '<a href="https://github.com/aiao-io/rxdb/pull/1',
+        '/../../blob/main/f.md">f</a>',
+        `<a href="https://github.com/aiao-io/rxdb/blob/${REGISTERED}`,
+        '/../main/c.md">c</a>',
+        '<div>',
+        '<a title="y"',
+        '   href="https://github.com/aiao-io/rxdb/pull/1/',
+        '../../blob/main/a.md">y</a>',
+        '</div>'
+      ],
+      { withText: false }
+    ),
+    ['5 unpinned', '7 unpinned', '9 unpinned', '11 unpinned', '13 dot', '15 dot', '18 dot']
+  );
+  assert.deepEqual(
+    await rxdbFindings(t, [
+      '<a',
+      `  href="${RXDB}/blob/main/g.md">g</a>`,
+      `<a href="${RXDB}/pull/1"`,
+      '   title="x">x</a>',
+      `<img src="${RXDB}/raw/${REGISTERED}/a.png"`,
+      `     alt="${RXDB}/issues/2">`
+    ]),
+    ['6 unpinned']
+  );
+});
+
+test('点段检查对解码前、解码后的文本各跑一遍：裸 URL 里的 &quest; &num; 在 GitHub 上不解码', async t => {
+  await expectEachLine(
+    t,
+    [
+      `A ${RXDB}/pull/1&quest;/../../blob/main/a.md`,
+      `B ${RXDB}/pull/1&num;/../../blob/main/b.md`,
+      'www.github.com/aiao-io/rxdb/pull/1&quest;/../../blob/main/e.md',
+      `${RXDB}&num;/../rxdb/blob/main/a.md`,
+      `\`${RXDB}/pull/1&quest;/../../blob/main/a.md\``
+    ],
+    'dot'
+  );
+});
+
 test('一行里多处出现各自判定：相邻链接、徽章、srcset、链接文字与目标、表格管道、逗号相连', async t => {
   assert.deepEqual(
     await rxdbFindings(t, [
