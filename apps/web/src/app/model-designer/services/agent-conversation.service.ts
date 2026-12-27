@@ -79,6 +79,8 @@ interface OpenConversation {
   chatId: string;
   transport: AgentTransport;
   chat: Chat<UIMessage>;
+  /** 最后一条消息或回答还没送到实例（申请、续签令牌被拒，或网络不通） */
+  undelivered: boolean;
 }
 
 function handledCalls(record: ConversationRecord): Set<string> {
@@ -319,13 +321,14 @@ export class AgentConversationService {
     });
   }
 
+  /** 重试上一轮。没送到的内容要重发：智能体没见过它，让智能体重答只会答到更早的问题。 */
   async retry(): Promise<void> {
     const active = this.#active();
     if (!active || this.busy()) return;
     await this.#startTurn(async () => {
       await this.#prepareTurn(active, lastSelectionIds(active.chat.messages));
       active.chat.clearError();
-      await active.chat.regenerate();
+      await (active.undelivered ? active.chat.sendMessage() : active.chat.regenerate());
     });
   }
 
@@ -401,7 +404,7 @@ export class AgentConversationService {
       record.messages = archiveQuestions(record.messages);
       record.baseline = null;
     }
-    const open = { record, chatId } as OpenConversation;
+    const open = { record, chatId, undelivered: false } as OpenConversation;
     const base = this.#createTransport({
       apiUrl: availability.apiUrl,
       task: availability.task,
@@ -411,10 +414,12 @@ export class AgentConversationService {
       onSession: state => this.#firstCursor(open, state)
     });
     open.transport = watchTransport(base, {
-      sent: messages => {
+      sent: (messages, regenerate) => {
+        open.undelivered = !regenerate;
         open.record.messages = messages;
         void this.#background(this.#persist(open));
       },
+      accepted: () => (open.undelivered = false),
       toolOutput: (toolCallId, output) => {
         if (hasModelOps(output)) this.#enqueue(open, [{ toolCallId, ops: output.ops }]);
       }

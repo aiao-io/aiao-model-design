@@ -1,5 +1,9 @@
+import { clientAddress } from './client-address';
+import { chatIdOf, failure, isLoopback, limitResponse, NO_STORE, readBody } from './http';
+import { quotaSetup, type QuotaEnvironment, type QuotaSetup } from './quota-setup';
+
 /** Worker 签发 Trigger.dev 会话所需的配置，只由 Worker 环境提供。 */
-export interface AgentEnvironment {
+export interface AgentEnvironment extends QuotaEnvironment {
   TRIGGER_SECRET_KEY?: string;
   TRIGGER_API_URL?: string;
 }
@@ -7,8 +11,6 @@ export interface AgentEnvironment {
 /** 智能体任务 ID，与 `agent/model-designer.md` 的 `name` 一致。 */
 export const AGENT_TASK = 'model-designer';
 
-const CHAT_ID_PATTERN = /^md-[A-Za-z0-9_-]+$/;
-const NO_STORE = { 'cache-control': 'no-store' };
 /** Trigger.dev 开发环境密钥的前缀，覆盖 `tr_dev_…` 与新版 `tr_dev_sk_…`。 */
 const DEVELOPMENT_KEY_PREFIX = 'tr_dev_';
 
@@ -27,16 +29,6 @@ function configOf(env: AgentEnvironment): AgentConfig | null {
   return apiUrl ? { secret, apiUrl } : null;
 }
 
-function failure(type: string, message: string, status: number): Response {
-  return Response.json({ type, message, status }, { status, headers: NO_STORE });
-}
-
-/** 本机回环地址：`nx dev` 的 Worker 只会在这里被访问；主机名末尾的点（`localhost.`）是同一个地址。 */
-function isLoopback(url: URL): boolean {
-  const host = url.hostname.replace(/\.$/, '');
-  return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host);
-}
-
 /**
  * 开发环境密钥创建的 run 只有本机的 `trigger dev` 会话在执行。
  *
@@ -51,19 +43,30 @@ function developmentKeyProblem(config: AgentConfig, request: Request): string | 
   );
 }
 
-/** 设计器据此决定是否启用 AI 入口，以及会话流连接哪个实例。 */
-export function agentConfig(env: AgentEnvironment, request: Request): Response {
-  const config = configOf(env);
-  if (!config) return Response.json({ enabled: false }, { headers: NO_STORE });
-  const problem = developmentKeyProblem(config, request);
-  if (problem) return failure('server', problem, 503);
-  return Response.json({ enabled: true, apiUrl: config.apiUrl, task: AGENT_TASK }, { headers: NO_STORE });
+interface Ready {
+  config: AgentConfig;
+  quota: QuotaSetup;
 }
 
-async function readChatId(request: Request): Promise<string | null> {
-  const body: unknown = await request.json().catch(() => null);
-  const chatId = typeof body === 'object' && body !== null && 'chatId' in body ? body.chatId : null;
-  return typeof chatId === 'string' && CHAT_ID_PATTERN.test(chatId) ? chatId : null;
+/** 智能体能不能用：没配置返回 `null`；配错了返回带原因的 503。 */
+function readiness(env: AgentEnvironment, request: Request): Ready | Response | null {
+  const config = configOf(env);
+  if (!config) return null;
+  const problem = developmentKeyProblem(config, request);
+  if (problem) return failure('server', problem, 503);
+  try {
+    return { config, quota: quotaSetup(env) };
+  } catch (error) {
+    return failure('server', (error as Error).message, 503);
+  }
+}
+
+/** 设计器据此决定是否启用 AI 入口，以及会话流连接哪个实例。 */
+export function agentConfig(env: AgentEnvironment, request: Request): Response {
+  const ready = readiness(env, request);
+  if (!ready) return Response.json({ enabled: false }, { headers: NO_STORE });
+  if (ready instanceof Response) return ready;
+  return Response.json({ enabled: true, apiUrl: ready.config.apiUrl, task: AGENT_TASK }, { headers: NO_STORE });
 }
 
 function sessionBody(chatId: string) {
@@ -99,18 +102,22 @@ async function tokenResponse(upstream: Response): Promise<Response> {
 /**
  * 为 `chatId` 创建或刷新会话令牌。
  *
- * 目前没有登录，也不限制谁可以申请：令牌只按 `chatId` 授权，`chatId` 里随机的会话 ID 就是唯一的凭据。
+ * 目前没有登录：令牌只按 `chatId` 授权，`chatId` 里随机的会话 ID 就是唯一的凭据；按来源地址限制申请次数（D-17）。
  * 同一 `chatId` 重复调用是幂等的，每次都返回新令牌，所以创建会话与刷新令牌共用这一个入口。
  * 浏览器的 `clientData` 不写进会话行，每轮快照走消息元数据。
  */
 export async function startAgentSession(request: Request, env: AgentEnvironment): Promise<Response> {
-  const chatId = await readChatId(request);
+  const chatId = chatIdOf(await readBody(request));
   if (!chatId) return failure('validation', 'Invalid chat id', 400);
-  const config = configOf(env);
-  if (!config) return failure('server', 'Model agent is not configured', 503);
-  const problem = developmentKeyProblem(config, request);
-  if (problem) return failure('server', problem, 503);
-  const upstream = await createSession(config, chatId);
+  const ready = readiness(env, request);
+  if (!ready) return failure('server', 'Model agent is not configured', 503);
+  if (ready instanceof Response) return ready;
+  const client = clientAddress(request);
+  if (!client) return failure('server', 'CF-Connecting-IP is missing: serve this Worker through Cloudflare', 503);
+  const { service, limits } = ready.quota;
+  const refused = await service.admitSession(client, chatId, limits);
+  if (refused) return limitResponse(refused);
+  const upstream = await createSession(ready.config, chatId);
   if (upstream?.status === 409) return failure('conflict', 'Agent session is closed', 409);
   if (!upstream?.ok) return failure('server', 'Agent session service is unavailable', 502);
   return tokenResponse(upstream);

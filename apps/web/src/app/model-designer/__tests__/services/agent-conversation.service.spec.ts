@@ -1,4 +1,4 @@
-import type { ModelOp, ModelSnapshot } from '@aiao-model-design/model-ops';
+import { encodeLimit, type LimitReason, type ModelOp, type ModelSnapshot } from '@aiao-model-design/model-ops';
 import { sampleShop } from '@aiao-model-design/model-ops/testing';
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -102,6 +102,48 @@ class FakeTransport implements AgentTransport {
   }
 }
 
+interface SentTurn {
+  trigger: string;
+  message?: UIMessage;
+}
+
+/**
+ * 顶替 Trigger.dev 实例的会话接口，让真实的浏览器传输走完一个来回。
+ *
+ * 只认 `token`；每收下一条发送，就按顺序用 `answers` 里的一段回答。
+ */
+function stubInstance(answers: UIMessageChunk[][]) {
+  const instance = { token: 'pat', turns: [] as SentTurn[] };
+  const streamHeaders = { 'content-type': 'text/event-stream', 'x-stream-version': 'v2' };
+  const record = (seq: number, body: string, headers: string[][] = []) => ({
+    seq_num: seq,
+    timestamp: 1,
+    body,
+    headers
+  });
+  const answer = (count: number) => {
+    const chunks = answers[count - 1].map((data, index) =>
+      record(count * 100 + index, JSON.stringify({ data, id: `${count}-${index}` }))
+    );
+    const done = record(count * 100 + chunks.length, '', [
+      ['trigger-control', 'turn-complete'],
+      ['session-in-event-id', String(count)]
+    ]);
+    const records = [...chunks, done];
+    return `id: ${done.seq_num}\nevent: batch\ndata: ${JSON.stringify({ records })}\n\n`;
+  };
+  const respond = (path: string, init?: RequestInit): Response => {
+    if (new Headers(init?.headers).get('authorization') !== `Bearer ${instance.token}`)
+      return Response.json({ ok: false, error: 'expired' }, { status: 401 });
+    if (path.endsWith('/out/records')) return Response.json({ records: [] });
+    if (path.endsWith('/out')) return new Response(answer(instance.turns.length), { headers: streamHeaders });
+    instance.turns.push((JSON.parse(String(init?.body)) as { payload: SentTurn }).payload);
+    return Response.json({ ok: true, seq: instance.turns.length });
+  };
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => respond(new URL(input).pathname, init));
+  return instance;
+}
+
 class MemoryRepository {
   #count = 0;
   readonly rows = new Map<string, ConversationRecord>();
@@ -166,7 +208,7 @@ describe('AgentConversationService', () => {
   let activeDesign: WritableSignal<{ id: string }>;
   let loadDesign: ReturnType<typeof vi.fn>;
 
-  function setup(overrides: { gateway?: AgentGateway | null } = {}) {
+  function setup(overrides: { gateway?: AgentGateway | null; realTransport?: boolean } = {}) {
     TestBed.configureTestingModule({
       providers: [
         AgentConversationService,
@@ -189,10 +231,12 @@ describe('AgentConversationService', () => {
           }
         },
         { provide: AGENT_BRANCH_CONTROL, useValue: branch },
-        {
-          provide: AGENT_TRANSPORT_FACTORY,
-          useValue: (options: AgentTransportOptions) => transports[transports.push(new FakeTransport(options)) - 1]
-        },
+        overrides.realTransport ?
+          []
+        : {
+            provide: AGENT_TRANSPORT_FACTORY,
+            useValue: (options: AgentTransportOptions) => transports[transports.push(new FakeTransport(options)) - 1]
+          },
         { provide: ModelDesignService, useValue: { activeDesign, load: loadDesign } },
         {
           provide: AiChatSessionService,
@@ -236,6 +280,7 @@ describe('AgentConversationService', () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
   });
 
   it.each([
@@ -1120,5 +1165,101 @@ describe('AgentConversationService', () => {
     expect(service.notice()).toBeNull();
     expect(transports).toHaveLength(1);
     expect(transports[0].options.chatId).toBe('md-conversation-1');
+  });
+
+  describe('没送到实例的发送（真实的浏览器传输）', () => {
+    const refusal = (reason: LimitReason) => encodeLimit({ reason, resetAt: '2026-12-28T00:00:00.000Z' });
+    const sentText = (sent: SentTurn) => sent.message?.parts.flatMap(part => (part.type === 'text' ? [part.text] : []));
+
+    /** 下一次申请令牌被拒，之后恢复正常。 */
+    function refuseOnce(reason: LimitReason, token: string): void {
+      gateway.session = async () => {
+        gateway.session = async () => ({ publicAccessToken: token });
+        throw new Error(refusal(reason));
+      };
+    }
+
+    it('新对话申请会话被拒，到时间重试时发出的是原来那条消息', async () => {
+      const instance = stubInstance([turn('a1', text('博客建好了'))]);
+      refuseOnce('new-sessions', 'pat');
+      const service = setup({ realTransport: true });
+      await ready(service);
+      await service.send('设计一个博客');
+      expect(service.turnError()).toBe(refusal('new-sessions'));
+      expect(instance.turns).toEqual([]);
+
+      await service.retry();
+
+      expect(instance.turns).toEqual([expect.objectContaining({ trigger: 'submit-message' })]);
+      expect(sentText(instance.turns[0])).toEqual(['设计一个博客']);
+      expect(service.messages().map(item => item.content)).toEqual(['设计一个博客', '博客建好了']);
+    });
+
+    it('已有对话续签被拒，重试发出的是刚写的消息，不是让上一个问题重答', async () => {
+      const instance = stubInstance([turn('a1', text('第一答')), turn('a2', text('第二答'))]);
+      const service = setup({ realTransport: true });
+      await ready(service);
+      await service.send('第一问');
+      instance.token = 'renewed';
+      refuseOnce('token-refresh', 'renewed');
+      await service.send('第二问');
+      expect(service.turnError()).toBe(refusal('token-refresh'));
+
+      await service.retry();
+
+      expect(instance.turns.map(sentText)).toEqual([['第一问'], ['第二问']]);
+      expect(service.messages().map(item => item.content)).toEqual(['第一问', '第一答', '第二问', '第二答']);
+    });
+
+    it('回答提问时续签被拒，重试仍带着这个回答', async () => {
+      const input = { question: '怎么关联？', options: [{ id: 'a', label: '直接' }] };
+      const instance = stubInstance([
+        turn('a1', [{ type: 'tool-input-available', toolCallId: 'q1', toolName: 'ask_user', input }]),
+        turn('a1', text('已关联'))
+      ]);
+      const service = setup({ realTransport: true });
+      await ready(service);
+      await service.send('加商品');
+      expect(service.awaitingAnswer()).toBe(true);
+      instance.token = 'renewed';
+      refuseOnce('token-refresh', 'renewed');
+      await service.answer('q1', { optionId: 'a', label: '直接' });
+      expect(service.turnError()).toBe(refusal('token-refresh'));
+
+      await service.retry();
+
+      expect(instance.turns).toHaveLength(2);
+      expect(instance.turns[1].message).toMatchObject({
+        id: 'a1',
+        parts: [{ toolCallId: 'q1', state: 'output-available', output: { optionId: 'a', label: '直接' } }]
+      });
+    });
+
+    it('消息送到了、智能体这一侧才失败时，重试让它重答，重答被拒后再试也一样', async () => {
+      const instance = stubInstance([
+        [{ type: 'error', errorText: refusal('daily-turns') }],
+        [{ type: 'start', messageId: 'a1' }, ...text('一半'), { type: 'error', errorText: '超时' }],
+        turn('a2', text('好了'))
+      ]);
+      const service = setup({ realTransport: true });
+      await ready(service);
+      await service.send('设计一个博客');
+      expect(service.turnError()).toBe(refusal('daily-turns'));
+      await service.retry();
+      expect(service.turnError()).toBe('超时');
+      instance.token = 'renewed';
+      refuseOnce('token-refresh', 'renewed');
+      await service.retry();
+      expect(service.turnError()).toBe(refusal('token-refresh'));
+
+      await service.retry();
+
+      expect(instance.turns.map(sent => sent.trigger)).toEqual([
+        'submit-message',
+        'regenerate-message',
+        'regenerate-message'
+      ]);
+      expect(service.messages().map(item => item.content)).toEqual(['设计一个博客', '好了']);
+    });
   });
 });

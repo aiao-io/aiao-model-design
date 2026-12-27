@@ -262,6 +262,18 @@ export const ZH_TRANSLATIONS: ModelDesignerTranslations = {
     answered: '已回答',
     turnFailed: '这一轮没有完成：',
     agentError: 'AI 操作未完成：',
+    limits: {
+      'new-sessions': '你所在的网络新开对话太频繁了，请在 {time} 之后再发送。模型和对话记录都还在。',
+      'token-refresh': '你所在的网络请求太频繁了，请在 {time} 之后重试。模型和对话记录都还在。',
+      'session-turns': '这个对话的轮数已经用完，请点上方的「新对话」继续。模型和对话记录都还在。',
+      'session-tokens': '这个对话的 AI 用量已经用完，请点上方的「新对话」继续。模型和对话记录都还在。',
+      'daily-sessions': '全站今天能新开的 AI 对话已经用完，{time} 恢复。模型和对话记录都还在。',
+      'daily-turns': '全站今天的 AI 回复次数已经用完，{time} 恢复。模型和对话记录都还在。',
+      'daily-tokens': '全站今天的 AI 用量额度已经用完，{time} 恢复。模型和对话记录都还在。',
+      'source-daily': '你所在的网络今天的 AI 用量已经用完，{time} 恢复。模型和对话记录都还在。',
+      'unknown-session': '这个对话需要重新开始，请点上方的「新对话」继续。模型和对话记录都还在。'
+    },
+    dateLocale: 'zh-CN',
     pendingBranchBlocksSwitch: '当前模型还有没合并或丢弃的 AI 变更，请先在 AI 面板里合并或丢弃，再切换或新建模型',
     dismiss: '关闭',
     mergedOutcome: '已把 {count} 项修改合并进模型',

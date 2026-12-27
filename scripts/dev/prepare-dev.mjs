@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { productRoot } from '../trigger/trigger-local.mjs';
 import { agentEnvironment, agentSummary } from './agent-environment.mjs';
 import { recoverLocalAgentConfig } from './local-agent-config.mjs';
+import { localQuota } from './local-quota.mjs';
 import { dashboardUrl, services, webUrl, workerUrl } from './services.mjs';
 
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -43,13 +44,14 @@ async function writePrivate(file, content) {
  * 生成本地 Worker 的配置、密钥与导航页，都写在忽略的 `apps/api/.wrangler/local-dev/` 下，
  * 不改 `apps/api/.dev.vars` 与 `wrangler.jsonc`。本地 Worker 在根路径提供导航页，不需要先构建 web。
  *
- * 这里的 `.dev.vars` 只含 Trigger.dev 的 `TRIGGER_API_URL` 与 `TRIGGER_SECRET_KEY`。
+ * 这里的 `.dev.vars` 只含 Trigger.dev 的 `TRIGGER_API_URL`、`TRIGGER_SECRET_KEY` 与 `localQuota()` 的额度配置。
  * 未启用 AI 时仍会写出它，内容为空：覆盖上一次留下的密钥，Worker 拿不到 Trigger.dev 配置，设计器禁用 AI 入口。
  *
  * @param root 产品根目录
  * @param options.agent `agentEnvironment()` 的结果
+ * @param options.quota `localQuota()` 的结果
  */
-export async function writeDevelopmentConfig(root, { agent }) {
+export async function writeDevelopmentConfig(root, { agent, quota }) {
   const api = resolve(root, 'apps/api');
   const directory = resolve(api, '.wrangler/local-dev');
   const assets = resolve(directory, 'assets');
@@ -68,7 +70,7 @@ export async function writeDevelopmentConfig(root, { agent }) {
   await writeFile(resolve(assets, '_headers'), '/*\n  Cache-Control: no-store\n  Referrer-Policy: no-referrer\n');
   await writeFile(resolve(directory, 'wrangler.json'), `${JSON.stringify(config, null, 2)}\n`);
   const secrets =
-    agent.mode === 'disabled' ? {} : { TRIGGER_API_URL: agent.apiUrl, TRIGGER_SECRET_KEY: agent.secretKey };
+    agent.mode === 'disabled' ? {} : { TRIGGER_API_URL: agent.apiUrl, TRIGGER_SECRET_KEY: agent.secretKey, ...quota };
   const lines = Object.entries(secrets).map(([name, value]) => `${name}=${JSON.stringify(value)}\n`);
   await writePrivate(resolve(directory, '.dev.vars'), lines.join(''));
 }
@@ -79,7 +81,7 @@ async function main() {
   if (recovery.status === 'not-found')
     console.log('本地 Trigger.dev 没有可恢复的 Development key；首次使用需先创建项目并签发 key。');
   const agent = await agentEnvironment();
-  await writeDevelopmentConfig(productRoot, { agent });
+  await writeDevelopmentConfig(productRoot, { agent, quota: await localQuota(agent) });
   console.log(`本地开发配置已准备：开发导航 ${dashboardUrl}`);
   console.log(`Web ${webUrl} · Worker ${workerUrl} · AI 智能体：${agentSummary(agent).label}`);
 }

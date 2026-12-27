@@ -1,3 +1,4 @@
+import { encodeLimit, LIMIT_REASONS } from '@aiao-model-design/model-ops';
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
@@ -277,5 +278,45 @@ describe('AiChatPanelComponent', () => {
     fixture.componentRef.setInput('visible', true);
     fixture.detectChanges();
     expect(document.activeElement).toBe(textarea);
+  });
+});
+
+describe('AiChatPanelComponent 超限提示', () => {
+  const resetAt = '2026-12-28T00:00:00.000Z';
+  const time = new Date(resetAt).toLocaleString('zh-CN', {
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+  const alertOf = (host: HTMLElement) => host.querySelector('[role="alert"]') as HTMLElement;
+  const retryShown = (host: HTMLElement) =>
+    [...host.querySelectorAll('button')].some(item => item.textContent?.trim() === ai.retry);
+
+  it.each(LIMIT_REASONS)('%s 用中文说明原因，不露出编码，也不说服务不可用', reason => {
+    const { host } = render({ messages, turnError: encodeLimit({ reason, resetAt }) });
+    const text = alertOf(host).textContent ?? '';
+    expect(text).toContain(ai.limits[reason].replace('{time}', time));
+    expect(text).not.toContain('limit:');
+    expect(text).not.toContain('{time}');
+    expect(text).not.toContain(ai.noticeUnavailableTitle);
+    expect((host.querySelector('textarea') as HTMLTextAreaElement).disabled).toBe(false);
+  });
+
+  it('各种原因的说明互不相同', () => {
+    expect(new Set(LIMIT_REASONS.map(reason => ai.limits[reason])).size).toBe(LIMIT_REASONS.length);
+  });
+
+  it.each(['daily-turns', 'source-daily', 'new-sessions'] as const)('%s 到时间能恢复，保留重试', reason => {
+    expect(retryShown(render({ messages, turnError: encodeLimit({ reason, resetAt }) }).host)).toBe(true);
+  });
+
+  it.each(['session-turns', 'session-tokens', 'unknown-session'] as const)('%s 重试也没用，不给重试', reason => {
+    expect(retryShown(render({ messages, turnError: encodeLimit({ reason, resetAt: null }) }).host)).toBe(false);
+  });
+
+  it('停止、合并等操作碰到超限时同样说明原因', () => {
+    const { host } = render({ agentError: encodeLimit({ reason: 'token-refresh', resetAt }) });
+    expect(alertOf(host).textContent).toContain(ai.limits['token-refresh'].replace('{time}', time));
   });
 });

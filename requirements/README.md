@@ -1,6 +1,6 @@
 # 模型设计器应用需求
 
-当前交付：[11/12 已交付]。状态真相源为 `stories/<domain>/MODEL-US-*.md` 的 YAML `status`，其余视图由故事派生。
+当前交付：[11/13 已交付]。状态真相源为 `stories/<domain>/MODEL-US-*.md` 的 YAML `status`，其余视图由故事派生。
 
 ## 当前范围
 
@@ -13,7 +13,7 @@
 - 智能体的产出只写进 AI 分支，由用户审阅后合并。
 - AI 面板按发生顺序展示思考、正文与工具操作；思考在生成时展开，完成后可折叠查看。智能体保持短时热机，模型调用写入 run trace，便于定位慢轮次。
 
-浏览器本地 AiaoRx 仍是模型真相源，见 [D-03](decisions.md#d-03本地模型是真相源)。目前没有登录，Worker 的 API 对所有访问者开放、暂不限制，见 [D-12](decisions.md#d-12去掉登录api-暂不限制)。
+浏览器本地 AiaoRx 仍是模型真相源，见 [D-03](decisions.md#d-03本地模型是真相源)。目前没有登录，Worker 的 API 对所有访问者开放，见 [D-12](decisions.md#d-12去掉登录api-暂不限制)；AI 用量有限流与配额，见 [D-17](decisions.md#d-17登录之前先限流与配额)。
 
 本目录是产品根（即本仓库根）的产品级需求唯一真相源，覆盖三个 Nx 应用（`apps/web`、`apps/api`、`apps/agent`）、浏览器 E2E 项目 `apps/web-e2e` 与私有包 `packages/model-ops`，见 [D-09](decisions.md#d-09产品根目录与按运行时拆分) 与 [MODEL-US-003](stories/platform/MODEL-US-003-product-root.md)。范围依据见 [decisions](decisions.md)，调研结论见 [rendi 与 Trigger.dev 调研](plans/agent-harness-research.md)。
 

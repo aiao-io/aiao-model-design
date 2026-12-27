@@ -11,11 +11,11 @@ const LOCAL_TRIGGER_URL = 'http://127.0.0.1:8030';
 const DEVELOPMENT_KEY = /^tr_dev_(?:sk_)?[A-Za-z0-9]+$/;
 const PROJECT_REF = /^proj_[a-z0-9]+$/;
 
-async function readOptional(file) {
+export async function readOptional(file) {
   return readFile(file, 'utf8').catch(error => (error.code === 'ENOENT' ? '' : Promise.reject(error)));
 }
 
-function setEnvValues(source, values) {
+export function setEnvValues(source, values) {
   const lines = source.split(/\r?\n/);
   const entries = new Map(Object.entries(values));
   const updated = new Set();
@@ -47,7 +47,7 @@ function localTriggerUrl(apiUrl) {
   }
 }
 
-async function writePrivate(file, content) {
+export async function writePrivate(file, content) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, content, { mode: 0o600 });
   await chmod(file, 0o600);

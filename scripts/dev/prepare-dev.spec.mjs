@@ -40,6 +40,8 @@ const deployed = {
   secretKey: 'tr_prod_private0123456789abcdef'
 };
 
+const quota = { QUOTA_SECRET: 'local-quota-secret-1234', LIMIT_SESSION_TURNS: '3' };
+
 const userVars = 'TRIGGER_API_URL="https://trigger.example.test"\n';
 
 async function product(t) {
@@ -55,7 +57,7 @@ async function product(t) {
 
 test('Worker 的本地配置与密钥只写进忽略的 local-dev 目录，导航页不含服务端密钥', async t => {
   const { root, api, localDev, secrets } = await product(t);
-  await writeDevelopmentConfig(root, { agent: deployed });
+  await writeDevelopmentConfig(root, { agent: deployed, quota });
 
   const generated = JSON.parse(await readFile(path.join(localDev, 'wrangler.json'), 'utf8'));
   const assets = path.join(localDev, 'assets');
@@ -81,7 +83,8 @@ test('Worker 的本地配置与密钥只写进忽略的 local-dev 目录，导�
     { ...parseEnv(await readPrivateFile(secrets)) },
     {
       TRIGGER_API_URL: deployed.apiUrl,
-      TRIGGER_SECRET_KEY: deployed.secretKey
+      TRIGGER_SECRET_KEY: deployed.secretKey,
+      ...quota
     }
   );
   assert.ok(!JSON.stringify(generated).includes(deployed.secretKey));
@@ -89,20 +92,21 @@ test('Worker 的本地配置与密钥只写进忽略的 local-dev 目录，导�
   assert.deepEqual(JSON.parse(await readFile(path.join(api, 'wrangler.jsonc'), 'utf8')), config);
 
   const rotated = { ...deployed, secretKey: 'tr_prod_rotated0123456789abcdef' };
-  await writeDevelopmentConfig(root, { agent: rotated });
+  await writeDevelopmentConfig(root, { agent: rotated, quota });
   assert.deepEqual(
     { ...parseEnv(await readPrivateFile(secrets)) },
     {
       TRIGGER_API_URL: rotated.apiUrl,
-      TRIGGER_SECRET_KEY: rotated.secretKey
+      TRIGGER_SECRET_KEY: rotated.secretKey,
+      ...quota
     }
   );
 });
 
 test('AI 未启用时 Worker 拿不到 Trigger.dev 配置，上一次留下的密钥被清掉，导航页说明怎么开启', async t => {
   const { root, localDev, secrets } = await product(t);
-  await writeDevelopmentConfig(root, { agent: deployed });
-  await writeDevelopmentConfig(root, { agent: { mode: 'disabled' } });
+  await writeDevelopmentConfig(root, { agent: deployed, quota });
+  await writeDevelopmentConfig(root, { agent: { mode: 'disabled' }, quota: {} });
   assert.equal(await readPrivateFile(secrets), '');
   const homepage = await readFile(path.join(localDev, 'assets/index.html'), 'utf8');
   assert.ok(homepage.includes('data-agent="disabled"'));

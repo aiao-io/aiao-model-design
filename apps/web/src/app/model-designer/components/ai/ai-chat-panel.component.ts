@@ -1,3 +1,4 @@
+import { parseLimit, type LimitReason } from '@aiao-model-design/model-ops';
 import {
   afterNextRender,
   afterRenderEffect,
@@ -21,10 +22,13 @@ import type { AiOperationState } from '../../services/ai-state.types';
 import type { ChatAnswer, ChatEntityRef, ChatMessageItem, ChatSendRequest } from './ai-chat.types';
 import { AiComposerComponent } from './ai-composer.component';
 import { AiEmptyStateComponent } from './ai-empty-state.component';
-import { fillTemplate } from './ai-format';
+import { fillTemplate, limitText } from './ai-format';
 import { AiMessageListComponent } from './ai-message-list.component';
 import { AiReviewBarComponent } from './ai-review-bar.component';
 import { AiSessionListComponent, type ChatSessionItem } from './ai-session-list.component';
+
+/** 重试也过不去的超限原因：要换一个新对话。 */
+const NEW_CHAT_ONLY: ReadonlySet<LimitReason> = new Set(['session-turns', 'session-tokens', 'unknown-session']);
 
 /** 设计器在 document 上用来操作画布的键（小写的 `event.key`） */
 const CANVAS_KEYS: ReadonlySet<string> = new Set([' ', 'delete', 'backspace']);
@@ -128,27 +132,27 @@ const CANVAS_KEYS: ReadonlySet<string> = new Set([' ', 'delete', 'backspace']);
           @if (notice() === 'read-only') {
             <p class="text-base-content/55 px-1 text-xs" role="status">{{ t().ai.noticeReadOnly }}</p>
           }
-          @if (turnError(); as error) {
+          @if (turnFailure(); as failure) {
             <div
               class="border-error/30 bg-error/5 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs"
               role="alert"
             >
               <lucide-icon class="text-error mt-0.5 shrink-0" [img]="AlertIcon" aria-hidden="true" size="14" />
-              <span class="min-w-0 flex-1 leading-5 break-words">{{ t().ai.turnFailed }}{{ error }}</span>
-              @if (!isGenerating()) {
+              <span class="min-w-0 flex-1 leading-5 break-words">{{ failure.text }}</span>
+              @if (failure.retry && !isGenerating()) {
                 <button class="btn btn-outline btn-error btn-xs shrink-0" (click)="retryRequest.emit()" type="button">
                   {{ t().ai.retry }}
                 </button>
               }
             </div>
           }
-          @if (agentError(); as error) {
+          @if (agentFailure(); as text) {
             <div
               class="border-warning/40 bg-warning/5 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs"
               role="alert"
             >
               <lucide-icon class="text-warning mt-0.5 shrink-0" [img]="AlertIcon" aria-hidden="true" size="14" />
-              <span class="min-w-0 flex-1 leading-5 break-words">{{ t().ai.agentError }}{{ error }}</span>
+              <span class="min-w-0 flex-1 leading-5 break-words">{{ text }}</span>
             </div>
           }
           @if (outcomeText(); as text) {
@@ -249,6 +253,24 @@ export class AiChatPanelComponent {
       default:
         return this.awaitingAnswer() ? ai.answerPlaceholder : ai.inputPlaceholder;
     }
+  });
+
+  /** 超限直接说明原因和什么时候能再用；其他失败带上原始错误。 */
+  protected readonly turnFailure = computed(() => {
+    const error = this.turnError();
+    if (!error) return null;
+    const ai = this.t().ai;
+    const limit = parseLimit(error);
+    if (!limit) return { text: `${ai.turnFailed}${error}`, retry: true };
+    return { text: limitText(limit, ai), retry: !NEW_CHAT_ONLY.has(limit.reason) };
+  });
+
+  protected readonly agentFailure = computed(() => {
+    const error = this.agentError();
+    if (!error) return null;
+    const ai = this.t().ai;
+    const limit = parseLimit(error);
+    return limit ? limitText(limit, ai) : `${ai.agentError}${error}`;
   });
 
   protected readonly outcomeText = computed(() => {

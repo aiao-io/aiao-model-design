@@ -8,8 +8,16 @@
     "skipLibCheck": true,
     "noEmit": true,
     "esModuleInterop": true,
-    "types": ["@cloudflare/workers-types"]
+    "types": ["@cloudflare/workers-types"],
+    "paths": {
+      "@aiao-model-design/model-ops": ["../../packages/model-ops/src/index.ts"]
+    }
   },
   "exclude": ["src/**/*.spec.ts"],
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  "references": [
+    {
+      "path": "../../packages/model-ops"
+    }
+  ]
 }

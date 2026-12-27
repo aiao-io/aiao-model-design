@@ -8,6 +8,7 @@
 export { applyOps } from './apply';
 export { describeChanges, diffSnapshots, type FieldChange, type ModelChange } from './diff';
 export { inlineText } from './inline-text';
+export { LIMIT_REASONS, encodeLimit, limitNotice, parseLimit, type LimitNotice, type LimitReason } from './limits';
 export {
   ENTITY_NAME_PATTERN,
   PROPERTY_NAME_PATTERN,
