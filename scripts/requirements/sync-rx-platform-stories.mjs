@@ -9,10 +9,10 @@ import { PLATFORM_INDEX } from '../check-requirements.mjs';
  * 从 aiao-io/aiao 的固定提交生成平台故事镜像索引（requirements/external/rx-platform-stories.json）。
  *
  * 用法：node scripts/requirements/sync-rx-platform-stories.mjs --aiao <aiao-io/aiao 本地检出> [--commit <sha>]
- * 默认提交是 aiao-io/aiao 的 0.0.31 发布提交（tag v0.0.31）；换提交时把它登记进 check-requirements.mjs 的
+ * 默认提交是 aiao-io/aiao 的 0.0.33 发布提交（tag v0.0.33）；换提交时把它登记进 check-requirements.mjs 的
  * `PLATFORM_COMMITS.aiao`，并同步更新需求文档里指向平台故事的固定提交链接。
  */
-const DEFAULT_COMMIT = '595bb8c7383fca991c764b31726fa9299261c511';
+const DEFAULT_COMMIT = 'fcdf6ee033cdcac0062c91829dc30669dbb0e14c';
 const STORY_FILE = /^requirements\/stories\/(?:[\w-]+\/)*(US-\d+)-[^/]+\.md$/;
 
 const { values } = parseArgs({
