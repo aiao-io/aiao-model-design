@@ -37,8 +37,6 @@ overrides:
   follow-redirects: ^1.16.2
   geojson-flatten>minimist: ^1.2.8
   lodash-es: ^4.18.1
-  # rx-client-generator 0.0.33 只允许 glob 14（有安全告警、没有修好的 14.x）；它自己改用 15 后删。
-  '@aiao/rx-client-generator>glob': ^15.0.20
   # miniflare 精确依赖 ws 8.23.1；wrangler 带来的 miniflare 改用 8.23.4 以上后删。
   miniflare>ws: ^8.23.4
   # 1.0.1 保留 RoughJS 使用的曲线实现和子路径。
