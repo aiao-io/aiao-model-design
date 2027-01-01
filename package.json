@@ -17,7 +17,7 @@
     "includedScripts": []
   },
   "dependencies": {
-    "@ai-sdk/angular": "3.0.206",
+    "@ai-sdk/angular": "3.0.212",
     "@aiao/code-editor": "0.1.0-rc.1",
     "@aiao/code-editor-angular": "0.1.0-rc.1",
     "@aiao/rx": "0.1.0-rc.1",
@@ -43,9 +43,9 @@
     "@angular/router": "22.3.4",
     "@antv/x6": "^3.1.8",
     "@antv/x6-angular-shape": "3.0.1",
-    "@lucide/angular": "1.94.0",
+    "@lucide/angular": "1.96.0",
     "@subframe7536/sqlite-wasm": "1.3.1",
-    "ai": "7.1.16",
+    "ai": "7.1.22",
     "daisyui": "^5.8.3",
     "fflate": "0.8.4",
     "lucide-angular": "1.0.0",
@@ -56,7 +56,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@analogjs/vite-plugin-angular": "^3.2.0",
+    "@analogjs/vite-plugin-angular": "^3.2.1",
     "@angular-devkit/core": "22.3.2",
     "@angular-devkit/schematics": "22.3.2",
     "@angular/build": "22.3.2",
@@ -96,10 +96,10 @@
     "tailwindcss": "^4.3.5",
     "tslib": "^2.9.1",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.76.0",
+    "typescript-eslint": "^8.79.0",
     "vite": "8.4.4",
     "vitest": "5.1.2",
-    "wrangler": "4.176.0",
+    "wrangler": "4.177.0",
     "yaml": "2.9.1"
   },
   "engines": {
